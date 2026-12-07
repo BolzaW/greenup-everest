@@ -1,0 +1,96 @@
+description: Native EVerest hardware driver for Legrand Green'up Premium EV chargers (Official Firmware V01.X.X, OCPP FM:6 Pro mode)
+config:
+  serial_port:
+    description: Serial port connected to the Legrand ATmega2560 power board (or "auto" to scan /dev/ttyUSB* by target_side)
+    type: string
+    default: /dev/ttyUSB0
+  target_side:
+    description: Target socket side filter for dual-point stations ("auto", "right" -> Side:49, "left" -> Side:48)
+    type: string
+    enum:
+      - auto
+      - right
+      - left
+    default: auto
+  baud_rate:
+    description: Serial baud rate (Legrand ATmega2560 uses 115200 8N1)
+    type: integer
+    minimum: 9600
+    maximum: 230400
+    default: 115200
+  min_current_A:
+    description: Safety minimum current limit in Amperes (8A KitCom official floor, 7A minimum in single-phase)
+    type: integer
+    minimum: 6
+    maximum: 32
+    default: 8
+  nominal_voltage_V:
+    description: Nominal phase-to-neutral RMS voltage in Volts used as fallback when no MID RS485 meter is attached
+    type: number
+    minimum: 100.0
+    maximum: 260.0
+    default: 230.0
+  three_phase:
+    description: Enable 3-phase powermeter reporting (automatically overridden by Reference? when valid)
+    type: boolean
+    default: false
+  dom_socket_mode:
+    description: Handling of the auxiliary domestic 2P+T Schuko socket ("disabled" -> 2PCNOK, "evse" -> supervised via dom_board_support/dom_powermeter, "unmanaged" -> 2PCOK)
+    type: string
+    enum:
+      - disabled
+      - evse
+      - unmanaged
+    default: disabled
+  enable_rfid_led_feedback:
+    description: Forward EVerest auth validation animations (RFIDA 5/1/0) to the ATmega front-panel LEDs when auth is connected (RFIDEOK and RFIDUMOK are always enforced in FM:6)
+    type: boolean
+    default: true
+  ocpp_connection_timeout_s:
+    description: Badge-to-plug connection timeout in seconds (configured on ATmega via OCPPCTO:<ms>)
+    type: integer
+    minimum: 10
+    maximum: 300
+    default: 30
+  disable_bluetooth:
+    description: Enforce BTNOK on startup to disable Bluetooth pairing in Pro/public deployments
+    type: boolean
+    default: true
+  modbus_meter_mode:
+    description: External RS485 MID/DLM meter configuration ("auto" read-only detection, "disabled" -> ModbusEMA=0/ModbusDLMA=0, "mid_meter" -> ModbusEMA=1/ModbusDLMA=0, "dlm_meter" -> ModbusEMA=1/ModbusDLMA=1)
+    type: string
+    enum:
+      - auto
+      - disabled
+      - mid_meter
+      - dlm_meter
+    default: auto
+provides:
+  board_support:
+    interface: evse_board_support
+    description: Main Type 2S board support interface (CP state, PWM/current modulation, contactor status, hardware & RCD faults)
+  powermeter:
+    interface: powermeter
+    description: Main Type 2S powermeter interface (prioritizes MID RS485 meter via ATmega, falls back to CCI? estimation)
+  connector_lock:
+    interface: connector_lock
+    description: Motorized connector lock interface for Type 2S socket (supports OCPP UnlockConnector)
+  dom_board_support:
+    interface: evse_board_support
+    description: Optional auxiliary domestic 2P+T Schuko board support interface (when dom_socket_mode is set to evse)
+  dom_powermeter:
+    interface: powermeter
+    description: Optional auxiliary domestic 2P+T Schuko powermeter interface
+  grid_powermeter:
+    interface: powermeter
+    description: Optional building/head MID RS485 powermeter interface for DLM (ModbusEMA:1 + ModbusDLMA:1 -> DLMCI:)
+requires:
+  auth:
+    interface: auth
+    min_connections: 0
+    max_connections: 1
+enable_external_mqtt: false
+metadata:
+  license: https://opensource.org/licenses/Apache-2.0
+  authors:
+    - greenup-everest contributors

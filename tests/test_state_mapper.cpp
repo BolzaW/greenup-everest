@@ -1,0 +1,446 @@
+// SPDX-License-Identifier: Apache-2.0
+
+#include "AtmegaFm6Simulator.hpp"
+#include "GreenupController.hpp"
+#include "GreenupStateMapper.hpp"
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <gtest/gtest.h>
+#include <mutex>
+#include <thread>
+#include <utility>
+#include <vector>
+
+namespace greenup::test {
+namespace {
+
+struct RecordedActions {
+    std::mutex mtx;
+    std::vector<std::pair<TargetSlot, BspEventKind>> events;
+    std::vector<PpAmpacity> pp_events;
+    std::vector<TargetSlot> local_stops;
+    std::vector<ErrorDescriptor> raised_errors;
+    std::vector<ErrorDescriptor> cleared_errors;
+    std::vector<std::pair<std::string, bool>> commands;
+
+    StateMapperActions make_callbacks(GreenupController* ctrl = nullptr) {
+        StateMapperActions a{};
+        a.emit_bsp_event = [this](TargetSlot slot, BspEventKind ev) {
+            std::lock_guard<std::mutex> lock(mtx);
+            events.emplace_back(slot, ev);
+        };
+        a.emit_pp_ampacity = [this](PpAmpacity pp) {
+            std::lock_guard<std::mutex> lock(mtx);
+            pp_events.push_back(pp);
+        };
+        a.emit_local_stop_request = [this](TargetSlot slot) {
+            std::lock_guard<std::mutex> lock(mtx);
+            local_stops.push_back(slot);
+        };
+        a.raise_error = [this](const ErrorDescriptor& err) {
+            std::lock_guard<std::mutex> lock(mtx);
+            raised_errors.push_back(err);
+        };
+        a.clear_error = [this](const ErrorDescriptor& err) {
+            std::lock_guard<std::mutex> lock(mtx);
+            cleared_errors.push_back(err);
+        };
+        a.send_command = [this, ctrl](std::string cmd, bool coalesce) {
+            {
+                std::lock_guard<std::mutex> lock(mtx);
+                commands.emplace_back(cmd, coalesce);
+            }
+            if (ctrl != nullptr) {
+                ctrl->enqueue_command(std::move(cmd), coalesce);
+            }
+        };
+        return a;
+    }
+
+    void clear_records() {
+        std::lock_guard<std::mutex> lock(mtx);
+        events.clear();
+        pp_events.clear();
+        local_stops.clear();
+        raised_errors.clear();
+        cleared_errors.clear();
+        commands.clear();
+    }
+
+    bool has_command(const std::string& cmd) const {
+        return std::any_of(commands.begin(), commands.end(),
+                           [&](const auto& pair) { return pair.first == cmd; });
+    }
+
+    bool has_raised(TargetSlot slot, const std::string& type) const {
+        return std::any_of(raised_errors.begin(), raised_errors.end(),
+                           [&](const auto& e) { return e.slot == slot && e.error_type == type; });
+    }
+
+    bool has_cleared(TargetSlot slot, const std::string& type) const {
+        return std::any_of(cleared_errors.begin(), cleared_errors.end(),
+                           [&](const auto& e) { return e.slot == slot && e.error_type == type; });
+    }
+
+    bool has_event(TargetSlot slot, BspEventKind ev) const {
+        return std::any_of(events.begin(), events.end(),
+                           [&](const auto& pair) { return pair.first == slot && pair.second == ev; });
+    }
+};
+
+ChargerIdentity make_default_identity(ChargerState st = ChargerState::A) {
+    ChargerIdentity id{};
+    id.device_path = "/dev/ttyUSB0";
+    id.software_version = "V01.19.02";
+    id.hardware_max_current_A = 32;
+    id.min_safe_current_A = 8;
+    id.three_phase = false;
+    id.t2s_enabled = true;
+    id.rfid_enabled = true;
+    id.rfid_usage_mode = true;
+    id.functioning_mode = 6;
+    id.initial_state = st;
+    return id;
+}
+
+TEST(GreenupStateMapperTest, HotBootPreparingT2SAndRemoteStartFlow) {
+    RecordedActions rec;
+    GreenupStateMapper mapper(rec.make_callbacks(), DomSocketMode::Disabled);
+
+    auto id = make_default_identity(ChargerState::A);
+    id.initial_cp_voltage = 9;
+    id.initial_pp_ampacity = 32;
+    id.synthesized_ocpp_status = OcppStatusKind::PreparingT2S;
+    mapper.on_connected(id);
+
+    // Hot-boot emits A then B + PP 32A
+    ASSERT_FALSE(rec.events.empty());
+    EXPECT_EQ(rec.events.back(), std::make_pair(TargetSlot::BoardSupport, BspEventKind::B));
+    ASSERT_FALSE(rec.pp_events.empty());
+    EXPECT_EQ(rec.pp_events.back(), PpAmpacity::A_32);
+
+    rec.clear_records();
+
+    // EvseManager starts via RemoteStart while ATmega is in State:A Preparing-T2S
+    mapper.t2s_pwm_on(26.67);  // 16A
+    ASSERT_EQ(rec.commands.size(), 3U);
+    EXPECT_EQ(rec.commands[0].first, "RFIDIdLP:REMOTE");
+    EXPECT_EQ(rec.commands[1].first, "RFIDA:1");
+    EXPECT_EQ(rec.commands[2].first, "RFIDId:REMOTE");
+
+    // 5% HLC probe is ignored
+    rec.clear_records();
+    mapper.t2s_pwm_on(5.0);
+    EXPECT_TRUE(rec.commands.empty());
+
+    // Re-apply 16A duty before State:B arrives
+    mapper.t2s_pwm_on(26.67);
+    rec.clear_records();
+
+    // ATmega transitions to State:B -> mapper immediately flushes CC:16 + CAUOK
+    mapper.on_frame(parse_frame("State:B"));
+    ASSERT_EQ(rec.commands.size(), 2U);
+    EXPECT_EQ(rec.commands[0].first, "CC:16");
+    EXPECT_TRUE(rec.commands[0].second);  // coalesce enabled
+    EXPECT_EQ(rec.commands[1].first, "CAUOK");
+
+    // State:C -> B, State:E -> C then PowerOn
+    rec.clear_records();
+    mapper.on_frame(parse_frame("State:E"));
+    EXPECT_TRUE(mapper.t2s_relais_on());
+    ASSERT_EQ(rec.events.size(), 2U);
+    EXPECT_EQ(rec.events[0], std::make_pair(TargetSlot::BoardSupport, BspEventKind::C));
+    EXPECT_EQ(rec.events[1], std::make_pair(TargetSlot::BoardSupport, BspEventKind::PowerOn));
+
+    // State:D right after State:E must NOT emit duplicate PowerOn or C
+    rec.clear_records();
+    mapper.on_frame(parse_frame("State:D"));
+    EXPECT_TRUE(rec.events.empty());
+
+    // State:W ramp holds PowerOn until exit to State:B
+    mapper.on_frame(parse_frame("State:W"));
+    EXPECT_TRUE(mapper.t2s_relais_on());
+    EXPECT_TRUE(rec.events.empty());
+
+    mapper.on_frame(parse_frame("State:B"));
+    EXPECT_FALSE(mapper.t2s_relais_on());
+    ASSERT_EQ(rec.events.size(), 2U);
+    EXPECT_EQ(rec.events[0], std::make_pair(TargetSlot::BoardSupport, BspEventKind::PowerOff));
+    EXPECT_EQ(rec.events[1], std::make_pair(TargetSlot::BoardSupport, BspEventKind::B));
+}
+
+TEST(GreenupStateMapperTest, PauseVsUnlockFromStateIAndForcedUnlockFromE) {
+    RecordedActions rec;
+    GreenupStateMapper mapper(rec.make_callbacks(), DomSocketMode::Disabled);
+    mapper.on_connected(make_default_identity(ChargerState::E));
+
+    // 1. Temporary pause (cp_state_X1): sends CAUNOK ONLY (keeps cable locked!)
+    rec.clear_records();
+    mapper.t2s_cp_state_x1();
+    ASSERT_EQ(rec.commands.size(), 1U);
+    EXPECT_EQ(rec.commands[0].first, "CAUNOK");
+
+    // 2. Vehicle suspends -> State:I -> PowerOff then B
+    rec.clear_records();
+    mapper.on_frame(parse_frame("State:I"));
+    EXPECT_FALSE(mapper.t2s_relais_on());
+    ASSERT_EQ(rec.events.size(), 2U);
+    EXPECT_EQ(rec.events[0], std::make_pair(TargetSlot::BoardSupport, BspEventKind::PowerOff));
+    EXPECT_EQ(rec.events[1], std::make_pair(TargetSlot::BoardSupport, BspEventKind::B));
+
+    // 3. Transaction stop / unlock from State:I -> CAUNOK + RFIDA:3
+    rec.clear_records();
+    mapper.t2s_unlock();
+    ASSERT_EQ(rec.commands.size(), 2U);
+    EXPECT_EQ(rec.commands[0].first, "CAUNOK");
+    EXPECT_EQ(rec.commands[1].first, "RFIDA:3");
+
+    // Transition to State:M after driver-initiated stop must NOT emit Local stop request
+    rec.clear_records();
+    mapper.on_frame(parse_frame("State:M"));
+    EXPECT_TRUE(rec.local_stops.empty());
+
+    // 4. Forced UnlockConnector while still charging (State:E) -> sends Unlock directly
+    mapper.on_frame(parse_frame("State:E"));
+    rec.clear_records();
+    mapper.t2s_unlock();
+    ASSERT_EQ(rec.commands.size(), 1U);
+    EXPECT_EQ(rec.commands[0].first, "Unlock");
+
+    // 5. Unsolicited physical front-panel stop button -> emits Local stop request
+    mapper.on_frame(parse_frame("State:A"));
+    mapper.on_frame(parse_frame("State:E"));
+    rec.clear_records();
+    mapper.on_frame(parse_frame("SBF:0"));
+    mapper.on_frame(parse_frame("State:M"));
+    EXPECT_EQ(rec.local_stops.size(), 2U);
+}
+
+TEST(GreenupStateMapperTest, T2sPreemptsActiveDomesticSocket) {
+    RecordedActions rec;
+    GreenupStateMapper mapper(rec.make_callbacks(), DomSocketMode::Evse);
+
+    auto id = make_default_identity(ChargerState::A);
+    id.dom_enabled = true;
+    mapper.on_connected(id);
+
+    // 2P+T enters State:G (charging)
+    mapper.on_frame(parse_frame("State:G"));
+    EXPECT_TRUE(mapper.dom_relais_on());
+
+    rec.clear_records();
+    // User plugs Type 2S cable -> ATmega emits Preparing-T2S or State:B -> DOM immediately drops!
+    mapper.on_frame(parse_frame("OCPPStatus:Preparing-T2S"));
+    EXPECT_FALSE(mapper.dom_relais_on());
+    ASSERT_GE(rec.events.size(), 3U);
+    EXPECT_EQ(rec.events[0], std::make_pair(TargetSlot::DomBoardSupport, BspEventKind::PowerOff));
+    EXPECT_EQ(rec.events[1], std::make_pair(TargetSlot::DomBoardSupport, BspEventKind::A));
+    EXPECT_EQ(rec.events[2], std::make_pair(TargetSlot::BoardSupport, BspEventKind::B));
+}
+
+TEST(GreenupStateMapperTest, MapsAllFaultCodesRcdAndDisconnectAndClearsOnE0000) {
+    RecordedActions rec;
+    GreenupStateMapper mapper(rec.make_callbacks(), DomSocketMode::Evse);
+    mapper.on_connected(make_default_identity(ChargerState::E));
+
+    // E:0015 (6mA DC RCD fault + MX trip) -> State:S
+    rec.clear_records();
+    mapper.on_frame(parse_frame("E:0015"));
+    mapper.on_frame(parse_frame("State:S"));
+    EXPECT_FALSE(mapper.t2s_relais_on());
+    EXPECT_TRUE(rec.has_raised(TargetSlot::BoardSupport, "ac_rcd/DC"));
+    EXPECT_TRUE(rec.has_raised(TargetSlot::BoardSupport, "ac_rcd/MREC2GroundFailure"));
+    EXPECT_TRUE(rec.has_event(TargetSlot::BoardSupport, BspEventKind::F));
+    EXPECT_TRUE(rec.has_event(TargetSlot::DomBoardSupport, BspEventKind::F));
+
+    // E:0000 clears RCD errors
+    rec.clear_records();
+    mapper.on_frame(parse_frame("E:0000"));
+    EXPECT_TRUE(rec.has_cleared(TargetSlot::BoardSupport, "ac_rcd/DC"));
+    EXPECT_TRUE(rec.has_cleared(TargetSlot::BoardSupport, "ac_rcd/MREC2GroundFailure"));
+
+    // E:0007 (welded T2S contactor)
+    rec.clear_records();
+    mapper.on_frame(parse_frame("E:0007"));
+    EXPECT_TRUE(rec.has_raised(TargetSlot::BoardSupport, "evse_board_support/MREC17EVSEContactorFault"));
+    EXPECT_TRUE(rec.has_raised(TargetSlot::BoardSupport, "evse_board_support/MREC24ConnectorVoltageHigh"));
+
+    // E:0002 (connector lock unlock failure)
+    rec.clear_records();
+    mapper.on_frame(parse_frame("E:0002"));
+    EXPECT_TRUE(rec.has_raised(TargetSlot::BoardSupport, "evse_board_support/MREC25BrokenLatch"));
+    EXPECT_TRUE(rec.has_raised(TargetSlot::ConnectorLock, "connector_lock/ConnectorLockFailedUnlock"));
+    EXPECT_TRUE(rec.has_raised(TargetSlot::ConnectorLock, "connector_lock/MREC1ConnectorLockFailure"));
+
+    // E:0011 routed to DomBoardSupport
+    rec.clear_records();
+    mapper.on_frame(parse_frame("E:0011"));
+    EXPECT_TRUE(rec.has_raised(TargetSlot::DomBoardSupport, "evse_board_support/MREC4OverCurrentFailure"));
+
+    // State:N -> VentilationNotAvailable -> cleared on leaving N
+    rec.clear_records();
+    mapper.on_frame(parse_frame("State:N"));
+    EXPECT_TRUE(rec.has_raised(TargetSlot::BoardSupport, "evse_board_support/VentilationNotAvailable"));
+    mapper.on_frame(parse_frame("State:B"));
+    EXPECT_TRUE(rec.has_cleared(TargetSlot::BoardSupport, "evse_board_support/VentilationNotAvailable"));
+
+    // Disconnect -> CommunicationFault on BoardSupport, Powermeter, DomBoardSupport + State F
+    rec.clear_records();
+    mapper.on_disconnected("USB removed");
+    EXPECT_TRUE(rec.has_raised(TargetSlot::BoardSupport, "evse_board_support/CommunicationFault"));
+    EXPECT_TRUE(rec.has_raised(TargetSlot::Powermeter, "powermeter/CommunicationFault"));
+    EXPECT_TRUE(rec.has_raised(TargetSlot::DomBoardSupport, "evse_board_support/CommunicationFault"));
+
+    // Reconnect clears CommunicationFault
+    rec.clear_records();
+    mapper.on_connected(make_default_identity(ChargerState::A));
+    EXPECT_TRUE(rec.has_cleared(TargetSlot::BoardSupport, "evse_board_support/CommunicationFault"));
+    EXPECT_TRUE(rec.has_cleared(TargetSlot::Powermeter, "powermeter/CommunicationFault"));
+    EXPECT_TRUE(rec.has_cleared(TargetSlot::DomBoardSupport, "evse_board_support/CommunicationFault"));
+}
+
+TEST(GreenupStateMapperTest, TranslatesAuthValidationFeedbackToAtmegaLedCommands) {
+    RecordedActions rec;
+    GreenupStateMapper mapper(rec.make_callbacks(), DomSocketMode::Disabled);
+    mapper.on_connected(make_default_identity(ChargerState::A));
+
+    rec.clear_records();
+    mapper.on_auth_processing("04a1b2c3");
+    ASSERT_EQ(rec.commands.size(), 2U);
+    EXPECT_EQ(rec.commands[0].first, "RFIDIdLP:04A1B2C3");
+    EXPECT_EQ(rec.commands[1].first, "RFIDA:5");
+
+    rec.clear_records();
+    mapper.on_auth_rejected("04a1b2c3");
+    ASSERT_EQ(rec.commands.size(), 2U);
+    EXPECT_EQ(rec.commands[0].first, "RFIDIdLP:04A1B2C3");
+    EXPECT_EQ(rec.commands[1].first, "RFIDA:0");
+
+    rec.clear_records();
+    mapper.on_auth_cancelled();
+    ASSERT_EQ(rec.commands.size(), 1U);
+    EXPECT_EQ(rec.commands[0].first, "RFIDA:3");
+
+    rec.clear_records();
+    mapper.on_auth_accepted("04a1b2c3", true);
+    ASSERT_EQ(rec.commands.size(), 2U);
+    EXPECT_EQ(rec.commands[0].first, "RFIDA:1");
+    EXPECT_EQ(rec.commands[1].first, "RFIDId:04A1B2C3");
+}
+
+template <typename Predicate>
+bool wait_until(Predicate&& pred, int timeout_ms = 2500) {
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
+    while (std::chrono::steady_clock::now() < deadline) {
+        if (pred()) {
+            return true;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    return pred();
+}
+
+TEST(GreenupStateMapperTest, EndToEndPtyRemoteStartChargeStateIStopAndFaultRecovery) {
+    AtmegaFm6Simulator sim{};
+    ASSERT_TRUE(sim.start());
+
+    RecordedActions rec;
+    std::unique_ptr<GreenupController> ctrl;
+
+    // Wire mapper actions dynamically to controller once constructed
+    StateMapperActions live_actions{};
+    live_actions.emit_bsp_event = [&](TargetSlot slot, BspEventKind ev) {
+        std::lock_guard<std::mutex> lock(rec.mtx);
+        rec.events.emplace_back(slot, ev);
+    };
+    live_actions.emit_pp_ampacity = [&](PpAmpacity pp) {
+        std::lock_guard<std::mutex> lock(rec.mtx);
+        rec.pp_events.push_back(pp);
+    };
+    live_actions.raise_error = [&](const ErrorDescriptor& err) {
+        std::lock_guard<std::mutex> lock(rec.mtx);
+        rec.raised_errors.push_back(err);
+    };
+    live_actions.clear_error = [&](const ErrorDescriptor& err) {
+        std::lock_guard<std::mutex> lock(rec.mtx);
+        rec.cleared_errors.push_back(err);
+    };
+    live_actions.send_command = [&](std::string cmd, bool coalesce) {
+        if (ctrl) {
+            ctrl->enqueue_command(std::move(cmd), coalesce);
+        }
+    };
+
+    GreenupStateMapper live_mapper(std::move(live_actions), DomSocketMode::Disabled);
+
+    ControllerConfig cfg{};
+    cfg.serial_port = sim.slave_path();
+    cfg.command_timeout_ms = 300;
+    cfg.bootloader_wait_ms = 50;
+    cfg.reconnect_delay_ms = 50;
+
+    std::atomic<bool> connected{false};
+    ControllerCallbacks cbs{};
+    cbs.on_connected = [&](const ChargerIdentity& id) {
+        live_mapper.on_connected(id);
+        connected.store(true);
+    };
+    cbs.on_disconnected = [&](const std::string& reason) {
+        live_mapper.on_disconnected(reason);
+    };
+    cbs.on_frame = [&](const ParsedFrame& f) {
+        live_mapper.on_frame(f);
+    };
+
+    ctrl = std::make_unique<GreenupController>(cfg, cbs);
+    ctrl->start();
+
+    ASSERT_TRUE(wait_until([&]() { return connected.load(); }));
+
+    // 1. User plugs EV (unlocked Preparing-T2S)
+    sim.simulate_t2s_plug_in(32);
+    ASSERT_TRUE(wait_until([&]() {
+        std::lock_guard<std::mutex> lock(rec.mtx);
+        return !rec.events.empty() && rec.events.back().second == BspEventKind::B;
+    }));
+    EXPECT_FALSE(sim.cable_locked());
+
+    // 2. RemoteStart (EvseManager calls pwm_on(26.67%) = 16A)
+    live_mapper.t2s_pwm_on(26.67);
+    ASSERT_TRUE(wait_until([&]() { return live_mapper.t2s_relais_on(); }));
+    EXPECT_EQ(sim.current_state(), ChargerState::E);
+    EXPECT_EQ(sim.current_setpoint_A(), 16);
+    EXPECT_TRUE(sim.cable_locked());
+
+    // 3. EV suspends (State:I) -> PowerOff + B
+    sim.simulate_ev_suspend();
+    ASSERT_TRUE(wait_until([&]() { return !live_mapper.t2s_relais_on(); }));
+
+    // 4. Stop & unlock from State:I -> returns cleanly to State:A (unlocked)
+    live_mapper.t2s_cp_state_x1();
+    live_mapper.t2s_unlock();
+    ASSERT_TRUE(wait_until([&]() {
+        return sim.current_state() == ChargerState::A && !sim.cable_locked();
+    }));
+
+    // 5. RCD 6 mA DC fault -> State:S + E:0015 -> ac_rcd/DC raised -> cleared on E:0000
+    sim.simulate_fault(ChargerState::S, 15);
+    ASSERT_TRUE(wait_until([&]() {
+        std::lock_guard<std::mutex> lock(rec.mtx);
+        return rec.has_raised(TargetSlot::BoardSupport, "ac_rcd/DC");
+    }));
+    sim.send_unsolicited_line("E:0000");
+    sim.send_unsolicited_line("State:A");
+    ASSERT_TRUE(wait_until([&]() {
+        std::lock_guard<std::mutex> lock(rec.mtx);
+        return rec.has_cleared(TargetSlot::BoardSupport, "ac_rcd/DC");
+    }));
+
+    ctrl->stop();
+    sim.stop();
+}
+
+}  // namespace
+}  // namespace greenup::test

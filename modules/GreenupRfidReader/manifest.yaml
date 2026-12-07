@@ -1,0 +1,56 @@
+description: Native EVerest RFID reader driver for Legrand Green'up Premium communication kits (USB CDC V02 and Wiegand-34 GPIO V01)
+config:
+  reader_type:
+    description: Physical RFID reader backend ("auto" probes serial_port first then Wiegand GPIO, or force "usb_acm", "wiegand_gpio", "disabled")
+    type: string
+    enum:
+      - auto
+      - usb_acm
+      - wiegand_gpio
+      - disabled
+    default: auto
+  serial_port:
+    description: Serial device path for Legrand V02 USB CDC RFID reader
+    type: string
+    default: /dev/ttyACM0
+  baud_rate:
+    description: Serial baud rate for Legrand V02 USB CDC RFID reader
+    type: integer
+    minimum: 1200
+    maximum: 115200
+    default: 9600
+  gpio_chip:
+    description: Linux libgpiod character device for Legrand V01 Wiegand-34 reader
+    type: string
+    default: gpiochip0
+  wiegand_d0_gpio:
+    description: BCM GPIO line number for Wiegand DATA0 (WiringPi pin 0 -> BCM GPIO 17)
+    type: integer
+    minimum: 0
+    maximum: 53
+    default: 17
+  wiegand_d1_gpio:
+    description: BCM GPIO line number for Wiegand DATA1 (WiringPi pin 1 -> BCM GPIO 18)
+    type: integer
+    minimum: 0
+    maximum: 53
+    default: 18
+  wiegand_reverse_uid_bytes:
+    description: Reverse 4-byte little-endian UID on Wiegand-34 to match legacy Legrand KitCom RFIDList/OCPP idTag format
+    type: boolean
+    default: true
+  debounce_ms:
+    description: Minimum interval in milliseconds before re-emitting the same RFID badge UID
+    type: integer
+    minimum: 200
+    maximum: 10000
+    default: 2000
+provides:
+  token_provider:
+    interface: auth_token_provider
+    description: Publishes read RFID badges as EVerest ProvidedIdToken messages
+enable_external_mqtt: false
+metadata:
+  license: https://opensource.org/licenses/Apache-2.0
+  authors:
+    - greenup-everest contributors

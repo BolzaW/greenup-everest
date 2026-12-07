@@ -1,0 +1,735 @@
+// SPDX-License-Identifier: Apache-2.0
+
+#include "GreenupController.hpp"
+
+#include <algorithm>
+#include <chrono>
+
+namespace greenup {
+
+GreenupController::GreenupController(ControllerConfig config, ControllerCallbacks callbacks)
+    : config_(std::move(config)), callbacks_(std::move(callbacks)) {}
+
+GreenupController::~GreenupController() {
+    stop();
+}
+
+void GreenupController::start() {
+    if (running_.exchange(true)) {
+        return;
+    }
+    stop_requested_.store(false);
+    io_thread_ = std::thread(&GreenupController::io_loop, this);
+}
+
+void GreenupController::stop() {
+    if (!running_.exchange(false)) {
+        return;
+    }
+    stop_requested_.store(true);
+    queue_cv_.notify_all();
+    if (io_thread_.joinable()) {
+        io_thread_.join();
+    }
+    transport_.close();
+    fail_all_pending_commands();
+    connected_.store(false);
+}
+
+ChargerIdentity GreenupController::identity() const {
+    std::lock_guard<std::mutex> lock(identity_mutex_);
+    return identity_;
+}
+
+bool GreenupController::enqueue_command(std::string command, bool coalesce_current) {
+    if (!connected_.load() || stop_requested_.load()) {
+        return false;
+    }
+    {
+        std::lock_guard<std::mutex> lock(queue_mutex_);
+        if (coalesce_current) {
+            for (auto it = tx_queue_.rbegin(); it != tx_queue_.rend(); ++it) {
+                if (it->is_current_setpoint && !it->promise) {
+                    it->command = std::move(command);
+                    queue_cv_.notify_one();
+                    return true;
+                }
+            }
+        }
+        QueuedCommand item{};
+        item.command = std::move(command);
+        item.is_current_setpoint = coalesce_current;
+        tx_queue_.push_back(std::move(item));
+    }
+    queue_cv_.notify_one();
+    return true;
+}
+
+std::optional<ParsedFrame> GreenupController::send_command_sync(std::string command,
+                                                                FrameType expected_reply,
+                                                                int timeout_ms) {
+    if (!connected_.load() || stop_requested_.load()) {
+        return std::nullopt;
+    }
+    auto promise = std::make_shared<std::promise<std::optional<ParsedFrame>>>();
+    auto future = promise->get_future();
+    {
+        std::lock_guard<std::mutex> lock(queue_mutex_);
+        QueuedCommand item{};
+        item.command = std::move(command);
+        item.expected_reply = expected_reply;
+        item.timeout_ms = (timeout_ms > 0) ? timeout_ms : config_.command_timeout_ms;
+        item.promise = promise;
+        tx_queue_.push_back(std::move(item));
+    }
+    queue_cv_.notify_one();
+
+    const int wait_ms = ((timeout_ms > 0) ? timeout_ms : config_.command_timeout_ms) + 500;
+    if (future.wait_for(std::chrono::milliseconds(wait_ms)) != std::future_status::ready) {
+        return std::nullopt;
+    }
+    return future.get();
+}
+
+bool GreenupController::set_current_limit(int amps) {
+    int min_safe = config_.min_current_A;
+    int max_ccs = 32;
+    {
+        std::lock_guard<std::mutex> lock(identity_mutex_);
+        min_safe = identity_.min_safe_current_A;
+        max_ccs = identity_.hardware_max_current_A;
+    }
+    return enqueue_command(format_set_current(amps, min_safe, max_ccs), /*coalesce_current=*/true);
+}
+
+bool GreenupController::set_charge_authorization(bool authorized) {
+    return enqueue_command(std::string(authorized ? cmd::kChargeAuthOk : cmd::kChargeAuthNok));
+}
+
+bool GreenupController::set_t2s_enabled(bool enabled) {
+    return enqueue_command(std::string(enabled ? cmd::kT2sEnableOk : cmd::kT2sDisable));
+}
+
+bool GreenupController::set_dom_enabled(bool enabled) {
+    return enqueue_command(std::string(enabled ? cmd::kDomEnableOk : cmd::kDomDisable));
+}
+
+bool GreenupController::send_rfid_processing(std::string_view uid) {
+    return enqueue_command(format_rfid_id_lp(uid)) && enqueue_command(format_rfid_auth(5));
+}
+
+bool GreenupController::send_rfid_accepted(std::string_view uid) {
+    return enqueue_command(format_rfid_auth(1)) && enqueue_command(format_rfid_id(uid));
+}
+
+bool GreenupController::send_rfid_rejected(std::string_view uid) {
+    return enqueue_command(format_rfid_id_lp(uid)) && enqueue_command(format_rfid_auth(0));
+}
+
+bool GreenupController::send_rfid_cancel() {
+    return enqueue_command(format_rfid_auth(3));
+}
+
+bool GreenupController::send_rfid_remote_start() {
+    return enqueue_command(format_rfid_id_lp("REMOTE")) &&
+           enqueue_command(format_rfid_auth(1)) &&
+           enqueue_command(format_rfid_id("REMOTE"));
+}
+
+bool GreenupController::send_stop_and_release_transaction() {
+    return enqueue_command(std::string(cmd::kChargeAuthNok)) &&
+           enqueue_command(format_rfid_auth(3));
+}
+
+bool GreenupController::send_unlock() {
+    return enqueue_command(std::string(cmd::kUnlock));
+}
+
+bool GreenupController::send_reset() {
+    return enqueue_command(std::string(cmd::kReset));
+}
+
+void GreenupController::io_loop() {
+    while (!stop_requested_.load()) {
+        ChargerIdentity new_identity{};
+        if (!connect_and_handshake(new_identity)) {
+            if (stop_requested_.load()) {
+                break;
+            }
+            sleep_interruptible(config_.reconnect_delay_ms);
+            continue;
+        }
+
+        {
+            std::lock_guard<std::mutex> lock(identity_mutex_);
+            identity_ = new_identity;
+        }
+        connected_.store(true);
+
+        log(LogLevel::Info,
+            "Connected to Green'up ATmega2560 on " + new_identity.device_path +
+            " (SW=" + new_identity.software_version +
+            ", Ref=" + new_identity.reference +
+            ", SN=" + new_identity.serial_number +
+            ", Side=" + std::string(side_to_string(new_identity.side)) +
+            ", CCS=" + std::to_string(new_identity.hardware_max_current_A) + "A" +
+            ", FM=" + std::to_string(new_identity.functioning_mode) +
+            ", State=" + std::string(state_to_string(new_identity.initial_state)) + ")");
+
+        if (callbacks_.on_connected) {
+            callbacks_.on_connected(new_identity);
+        }
+
+        run_connected_loop();
+
+        const bool was_connected = connected_.exchange(false);
+        transport_.close();
+        fail_all_pending_commands();
+
+        if (was_connected && !stop_requested_.load() && callbacks_.on_disconnected) {
+            callbacks_.on_disconnected("Serial link lost or ATmega rebooted");
+        }
+
+        if (!stop_requested_.load()) {
+            sleep_interruptible(config_.reconnect_delay_ms);
+        }
+    }
+}
+
+bool GreenupController::connect_and_handshake(ChargerIdentity& out_identity) {
+    std::vector<std::string> candidates = config_.candidate_ports_override;
+    if (candidates.empty()) {
+        candidates = GreenupSerialTransport::discover_serial_candidates(config_.serial_port);
+    }
+
+    if (candidates.empty()) {
+        log(LogLevel::Warning, "No serial port candidates found for '" + config_.serial_port + "'");
+        return false;
+    }
+
+    for (const auto& port : candidates) {
+        if (stop_requested_.load()) {
+            return false;
+        }
+        if (probe_and_handshake_port(port, out_identity)) {
+            return true;
+        }
+        transport_.close();
+    }
+
+    return false;
+}
+
+bool GreenupController::enter_raspberry_pi_mode(bool& recovered_from_bootloader) {
+    recovered_from_bootloader = false;
+
+    auto try_enter = [&](bool& saw_bootloader) -> bool {
+        saw_bootloader = false;
+        if (!transport_.write_line(cmd::kRaspberryPiModeOk)) {
+            return false;
+        }
+
+        const auto deadline =
+            std::chrono::steady_clock::now() + std::chrono::milliseconds(config_.command_timeout_ms);
+        bool got_ack = false;
+
+        while (!stop_requested_.load()) {
+            const auto now = std::chrono::steady_clock::now();
+            const int remaining = static_cast<int>(
+                std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count());
+            if (remaining <= 0) {
+                break;
+            }
+
+            std::string line;
+            const ReadStatus st = transport_.read_line(line, std::min(remaining, 100));
+            if (st == ReadStatus::BootloaderEsc) {
+                saw_bootloader = true;
+                return false;
+            }
+            if (st == ReadStatus::Disconnected || st == ReadStatus::Error) {
+                return false;
+            }
+            if (st == ReadStatus::Timeout) {
+                if (got_ack) {
+                    return true;
+                }
+                continue;
+            }
+
+            const ParsedFrame frame = parse_frame(line);
+            if (frame.type == FrameType::DipSwitch ||
+                frame.type == FrameType::Initialized ||
+                frame.type == FrameType::Side ||
+                frame.type == FrameType::State) {
+                got_ack = true;
+            }
+        }
+        return got_ack;
+    };
+
+    bool saw_bootloader = false;
+    if (try_enter(saw_bootloader)) {
+        return true;
+    }
+
+    if (stop_requested_.load()) {
+        return false;
+    }
+
+    // Bootloader recovery (`ComPortUSB.java:807`): triggered on 0x1B or silent port
+    log(LogLevel::Warning,
+        std::string(saw_bootloader ? "ATmega bootloader ESC (0x1B) detected on "
+                                   : "No response to RaspberryPiModeOK on ") +
+            transport_.device_path() + "; sending 7-byte bootloader exit sequence");
+
+    if (!transport_.send_bootloader_exit()) {
+        return false;
+    }
+    if (!sleep_interruptible(config_.bootloader_wait_ms)) {
+        return false;
+    }
+    transport_.flush_input();
+
+    bool saw_bootloader_again = false;
+    if (try_enter(saw_bootloader_again)) {
+        recovered_from_bootloader = true;
+        log(LogLevel::Info, "ATmega exited bootloader successfully on " + transport_.device_path());
+        return true;
+    }
+
+    return false;
+}
+
+std::optional<ParsedFrame> GreenupController::query_during_handshake(std::string_view command,
+                                                                     FrameType expected_type,
+                                                                     int timeout_ms,
+                                                                     bool& disconnected_out) {
+    disconnected_out = false;
+    if (!transport_.write_line(command)) {
+        disconnected_out = true;
+        return std::nullopt;
+    }
+
+    const auto deadline =
+        std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
+
+    while (!stop_requested_.load()) {
+        const auto now = std::chrono::steady_clock::now();
+        const int remaining = static_cast<int>(
+            std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count());
+        if (remaining <= 0) {
+            return std::nullopt;
+        }
+
+        std::string line;
+        const ReadStatus st = transport_.read_line(line, std::min(remaining, 100));
+        if (st == ReadStatus::Timeout) {
+            continue;
+        }
+        if (st == ReadStatus::Disconnected || st == ReadStatus::Error || st == ReadStatus::BootloaderEsc) {
+            disconnected_out = true;
+            return std::nullopt;
+        }
+
+        const ParsedFrame frame = parse_frame(line);
+        if (frame.type == expected_type) {
+            return frame;
+        }
+    }
+
+    return std::nullopt;
+}
+
+bool GreenupController::probe_and_handshake_port(const std::string& port, ChargerIdentity& out_identity) {
+    if (!transport_.open(port, config_.baud_rate)) {
+        log(LogLevel::Debug, "Could not open serial port " + port);
+        return false;
+    }
+
+    // Step 1: Enter Raspberry Pi supervisor mode (with 0x1B bootloader exit recovery)
+    bool recovered_from_bootloader = false;
+    if (!enter_raspberry_pi_mode(recovered_from_bootloader)) {
+        log(LogLevel::Warning, "Failed to enter RaspberryPiModeOK on " + port);
+        return false;
+    }
+
+    out_identity = ChargerIdentity{};
+    out_identity.device_path = port;
+    bool disc = false;
+    const int tmo = config_.command_timeout_ms;
+
+    // Step 6 (early check for dual-point port matching): Side?
+    if (auto side_frame = query_during_handshake(cmd::kSideQuery, FrameType::Side, tmo, disc)) {
+        out_identity.side = side_frame->side;
+        if (!side_matches_filter(out_identity.side, config_.target_side)) {
+            log(LogLevel::Info,
+                "Skipping " + port + " (Side=" + std::string(side_to_string(out_identity.side)) +
+                " does not match target_side filter)");
+            return false;
+        }
+    } else if (disc) {
+        return false;
+    } else if (config_.target_side != TargetSideFilter::Auto) {
+        log(LogLevel::Warning, "Side? timed out on " + port + " while target_side filter is active");
+        return false;
+    }
+
+    // Step 2: SoftwareVersion?
+    if (auto sw = query_during_handshake(cmd::kSoftwareVersionQuery, FrameType::SoftwareVersion, tmo, disc)) {
+        out_identity.software_version = sw->text_value;
+    } else if (disc) {
+        return false;
+    }
+
+    // Step 3: HardwareVersion?
+    if (auto hw = query_during_handshake(cmd::kHardwareVersionQuery, FrameType::HardwareVersion, tmo, disc)) {
+        out_identity.hardware_version = hw->text_value;
+    } else if (disc) {
+        return false;
+    }
+
+    // Step 4: Reference? -> ProductTopology
+    if (auto ref = query_during_handshake(cmd::kReferenceQuery, FrameType::Reference, tmo, disc)) {
+        out_identity.reference = ref->text_value;
+        out_identity.topology = decode_product_reference(ref->text_value);
+    } else if (disc) {
+        return false;
+    }
+
+    out_identity.three_phase =
+        out_identity.topology.valid ? out_identity.topology.three_phase : config_.three_phase_fallback;
+    const int firmware_floor = out_identity.three_phase ? 13 : 7;
+    out_identity.min_safe_current_A = std::max(config_.min_current_A, firmware_floor);
+
+    // Step 5: SerialNumber?
+    if (auto sn = query_during_handshake(cmd::kSerialNumberQuery, FrameType::SerialNumber, tmo, disc)) {
+        out_identity.serial_number = sn->text_value;
+    } else if (disc) {
+        return false;
+    }
+
+    // Step 7: CCS? (hardware DIP switch max current)
+    if (auto ccs = query_during_handshake(cmd::kHardwareMaxCurrentQuery, FrameType::HardwareMaxCurrent, tmo, disc)) {
+        out_identity.hardware_max_current_A = std::clamp(ccs->int_value, 16, 32);
+    } else if (disc) {
+        return false;
+    }
+
+    // Step 8: CCEl? -> unlock to 32A ONLY if < 32 (zero unnecessary EEPROM writes)
+    if (auto ccel = query_during_handshake(cmd::kEepromCurrentLimitQuery, FrameType::EepromCurrentLimit, tmo, disc)) {
+        if (ccel->int_value < 32) {
+            log(LogLevel::Info,
+                "Unlocking legacy EEPROM current limit CCEl=" + std::to_string(ccel->int_value) + "A -> 32A");
+            query_during_handshake(cmd::kEepromCurrentLimitUnlock, FrameType::EepromCurrentLimit, tmo, disc);
+            if (disc) {
+                return false;
+            }
+        }
+    } else if (disc) {
+        return false;
+    }
+
+    // Step 9: ModbusEMA? & ModbusDLMA? (auto = read-only; explicit = write ONLY if different)
+    if (auto ema = query_during_handshake(cmd::kModbusEmaQuery, FrameType::ModbusExternalMeter, tmo, disc)) {
+        out_identity.modbus_ema = ema->bool_value;
+    } else if (disc) {
+        return false;
+    }
+    if (auto dlma = query_during_handshake(cmd::kModbusDlmaQuery, FrameType::ModbusDlmMeter, tmo, disc)) {
+        out_identity.modbus_dlma = dlma->bool_value;
+    } else if (disc) {
+        return false;
+    }
+
+    if (config_.modbus_meter_mode != ModbusMeterMode::Auto) {
+        const bool target_ema = (config_.modbus_meter_mode == ModbusMeterMode::MidMeter ||
+                                 config_.modbus_meter_mode == ModbusMeterMode::DlmMeter);
+        const bool target_dlma = (config_.modbus_meter_mode == ModbusMeterMode::DlmMeter);
+        if (out_identity.modbus_ema != target_ema) {
+            log(LogLevel::Info, "Provisioning " + format_modbus_ema(target_ema));
+            if (auto r = query_during_handshake(format_modbus_ema(target_ema),
+                                                FrameType::ModbusExternalMeter, tmo, disc)) {
+                out_identity.modbus_ema = r->bool_value;
+            } else if (disc) {
+                return false;
+            }
+        }
+        if (out_identity.modbus_dlma != target_dlma) {
+            log(LogLevel::Info, "Provisioning " + format_modbus_dlma(target_dlma));
+            if (auto r = query_during_handshake(format_modbus_dlma(target_dlma),
+                                                FrameType::ModbusDlmMeter, tmo, disc)) {
+                out_identity.modbus_dlma = r->bool_value;
+            } else if (disc) {
+                return false;
+            }
+        }
+    }
+
+    // Step 10: FM? -> enforce FM:6 ONLY if FM != 6 (zero unnecessary EEPROM writes)
+    if (auto fm = query_during_handshake(cmd::kFunctioningModeQuery, FrameType::FunctioningMode, tmo, disc)) {
+        out_identity.functioning_mode = fm->int_value;
+        if (fm->int_value != 6) {
+            log(LogLevel::Info,
+                "Switching ATmega from FM:" + std::to_string(fm->int_value) + " to FM:6 (OCPP fail-closed)");
+            if (auto fm6 = query_during_handshake(cmd::kFunctioningModeOcpp, FrameType::FunctioningMode, tmo, disc)) {
+                out_identity.functioning_mode = fm6->int_value;
+            } else if (disc) {
+                return false;
+            }
+        }
+    } else if (disc) {
+        return false;
+    }
+
+    // Step 11: BT? -> BTNOK ONLY if disable_bluetooth && BT == 1
+    if (auto bt = query_during_handshake(cmd::kBluetoothQuery, FrameType::BluetoothEnabled, tmo, disc)) {
+        out_identity.bluetooth_enabled = bt->bool_value;
+        if (config_.disable_bluetooth && bt->bool_value) {
+            log(LogLevel::Info, "Disabling ATmega Bluetooth module (BTNOK)");
+            if (auto bt0 = query_during_handshake(cmd::kBluetoothDisable, FrameType::BluetoothEnabled, tmo, disc)) {
+                out_identity.bluetooth_enabled = bt0->bool_value;
+            } else if (disc) {
+                return false;
+            }
+        }
+    } else if (disc) {
+        return false;
+    }
+
+    // Step 12: OCPPCTO:<ms>
+    const std::string cto_cmd = format_ocpp_connection_timeout(config_.ocpp_connection_timeout_s);
+    query_during_handshake(cto_cmd, FrameType::OcppConnectionTimeout, tmo, disc);
+    if (disc) {
+        return false;
+    }
+
+    // Step 13: ABSOLUTE FM:6 INVARIANT — ALWAYS enforce RFIDEOK + RFIDUMOK (NEVER RFIDENOK!)
+    if (auto re = query_during_handshake(cmd::kRfidEnableOk, FrameType::RfidEnabled, tmo, disc)) {
+        out_identity.rfid_enabled = re->bool_value;
+    } else if (disc) {
+        return false;
+    }
+    if (auto rum = query_during_handshake(cmd::kRfidUsageModeOk, FrameType::RfidUsageMode, tmo, disc)) {
+        out_identity.rfid_usage_mode = rum->bool_value;
+    } else if (disc) {
+        return false;
+    }
+
+    // Step 14: T2COK + 2PCOK / 2PCNOK
+    if (auto t2c = query_during_handshake(cmd::kT2sEnableOk, FrameType::T2sConnectorEnabled, tmo, disc)) {
+        out_identity.t2s_enabled = t2c->bool_value;
+    } else if (disc) {
+        return false;
+    }
+    const std::string_view dom_cmd =
+        (config_.dom_socket_mode == DomSocketMode::Disabled) ? cmd::kDomDisable : cmd::kDomEnableOk;
+    if (auto domc = query_during_handshake(dom_cmd, FrameType::DomConnectorEnabled, tmo, disc)) {
+        out_identity.dom_enabled = domc->bool_value;
+    } else if (disc) {
+        return false;
+    }
+
+    // Step 15: Hot-boot resync (E?, State?, PP?, CP?, DOM?) — NEVER use OCPPPS?!
+    if (auto err = query_during_handshake(cmd::kErrorQuery, FrameType::ErrorCode, tmo, disc)) {
+        out_identity.initial_error_code = err->int_value;
+    } else if (disc) {
+        return false;
+    }
+    if (auto st = query_during_handshake(cmd::kStateQuery, FrameType::State, tmo, disc)) {
+        out_identity.initial_state = st->state;
+    } else if (disc) {
+        return false;
+    }
+    if (auto pp = query_during_handshake(cmd::kPpQuery, FrameType::ProximityPilotAmpacity, tmo, disc)) {
+        out_identity.initial_pp_ampacity = pp->int_value;
+    } else if (disc) {
+        return false;
+    }
+    if (auto cp = query_during_handshake(cmd::kCpQuery, FrameType::ControlPilotVoltage, tmo, disc)) {
+        out_identity.initial_cp_voltage = cp->int_value;
+    } else if (disc) {
+        return false;
+    }
+    if (auto dom = query_during_handshake(cmd::kDomQuery, FrameType::DomesticSocketState, tmo, disc)) {
+        out_identity.initial_dom_present = dom->bool_value;
+    } else if (disc) {
+        return false;
+    }
+
+    // Synthesize OCPPStatus on hot-boot when ATmega is in State:A with a vehicle already plugged in
+    if (out_identity.initial_state == ChargerState::A) {
+        const bool cp_plugged = (out_identity.initial_cp_voltage == 9 ||
+                                 out_identity.initial_cp_voltage == 6 ||
+                                 out_identity.initial_cp_voltage == 3);
+        if (cp_plugged && out_identity.t2s_enabled) {
+            out_identity.synthesized_ocpp_status = OcppStatusKind::PreparingT2S;
+        } else if (out_identity.initial_dom_present && out_identity.dom_enabled) {
+            out_identity.synthesized_ocpp_status = OcppStatusKind::PreparingDOM;
+        } else {
+            out_identity.synthesized_ocpp_status = OcppStatusKind::Available;
+        }
+    }
+
+    return true;
+}
+
+void GreenupController::run_connected_loop() {
+    auto last_rx = std::chrono::steady_clock::now();
+    auto last_ping = std::chrono::steady_clock::now();
+    int missed_pongs = 0;
+
+    std::optional<QueuedCommand> active_sync;
+    std::chrono::steady_clock::time_point active_sync_deadline{};
+
+    while (!stop_requested_.load()) {
+        // 1. Drain outbound TX queue (if no sync command is awaiting a reply)
+        if (!active_sync.has_value()) {
+            std::optional<QueuedCommand> next_cmd;
+            {
+                std::lock_guard<std::mutex> lock(queue_mutex_);
+                if (!tx_queue_.empty()) {
+                    next_cmd = std::move(tx_queue_.front());
+                    tx_queue_.pop_front();
+                }
+            }
+            if (next_cmd.has_value()) {
+                log(LogLevel::Info, "TX -> " + next_cmd->command);
+                if (!transport_.write_line(next_cmd->command)) {
+                    if (next_cmd->promise) {
+                        next_cmd->promise->set_value(std::nullopt);
+                    }
+                    return;
+                }
+                if (next_cmd->promise && next_cmd->expected_reply.has_value()) {
+                    active_sync_deadline =
+                        std::chrono::steady_clock::now() + std::chrono::milliseconds(next_cmd->timeout_ms);
+                    active_sync = std::move(next_cmd);
+                }
+            }
+        }
+
+        // 2. Check active sync command timeout
+        if (active_sync.has_value() && std::chrono::steady_clock::now() >= active_sync_deadline) {
+            log(LogLevel::Warning, "Timeout waiting for reply to '" + active_sync->command + "'");
+            active_sync->promise->set_value(std::nullopt);
+            active_sync.reset();
+        }
+
+        // 3. Keepalive ping/pong (logged strictly at Verbose/Debug)
+        const auto now = std::chrono::steady_clock::now();
+        if (std::chrono::duration_cast<std::chrono::milliseconds>(now - last_ping).count() >=
+            config_.keepalive_interval_ms) {
+            if (std::chrono::duration_cast<std::chrono::milliseconds>(now - last_rx).count() >=
+                config_.keepalive_interval_ms) {
+                ++missed_pongs;
+                if (missed_pongs > config_.max_missed_pongs) {
+                    log(LogLevel::Error,
+                        "ATmega keepalive timeout (" + std::to_string(config_.max_missed_pongs) +
+                        " missed pongs) — disconnecting");
+                    if (active_sync.has_value()) {
+                        active_sync->promise->set_value(std::nullopt);
+                        active_sync.reset();
+                    }
+                    return;
+                }
+            }
+            log(LogLevel::Verbose, "TX -> ping");
+            if (!transport_.write_line(cmd::kPing)) {
+                if (active_sync.has_value()) {
+                    active_sync->promise->set_value(std::nullopt);
+                    active_sync.reset();
+                }
+                return;
+            }
+            last_ping = now;
+        }
+
+        // 4. Poll RX with a short slice (25 ms) so TX commands remain responsive
+        std::string line;
+        const ReadStatus st = transport_.read_line(line, 25);
+        if (st == ReadStatus::Timeout) {
+            continue;
+        }
+        if (st == ReadStatus::Disconnected || st == ReadStatus::Error) {
+            if (active_sync.has_value()) {
+                active_sync->promise->set_value(std::nullopt);
+                active_sync.reset();
+            }
+            return;
+        }
+        if (st == ReadStatus::BootloaderEsc) {
+            log(LogLevel::Warning, "Bootloader ESC (0x1B) received mid-session — triggering reconnect");
+            if (active_sync.has_value()) {
+                active_sync->promise->set_value(std::nullopt);
+                active_sync.reset();
+            }
+            return;
+        }
+
+        last_rx = std::chrono::steady_clock::now();
+        missed_pongs = 0;
+
+        const ParsedFrame frame = parse_frame(line);
+        if (is_high_frequency_telemetry(frame.type)) {
+            log(LogLevel::Debug, "RX <- " + frame.raw_line);
+        } else {
+            log(LogLevel::Info, "RX <- " + frame.raw_line);
+        }
+
+        if (active_sync.has_value() && frame.type == *active_sync->expected_reply) {
+            active_sync->promise->set_value(frame);
+            active_sync.reset();
+        }
+
+        dispatch_frame(frame);
+
+        // ATmega rebooted (`State:X` or `RaspberryPi?` prompt): trigger clean re-handshake
+        if ((frame.type == FrameType::State && frame.state == ChargerState::X) ||
+            frame.type == FrameType::RaspberryPiPrompt) {
+            log(LogLevel::Warning, "ATmega reboot detected (" + frame.raw_line + ") — re-handshaking");
+            if (active_sync.has_value()) {
+                active_sync->promise->set_value(std::nullopt);
+                active_sync.reset();
+            }
+            return;
+        }
+    }
+
+    if (active_sync.has_value()) {
+        active_sync->promise->set_value(std::nullopt);
+    }
+}
+
+void GreenupController::dispatch_frame(const ParsedFrame& frame) {
+    if (callbacks_.on_frame) {
+        callbacks_.on_frame(frame);
+    }
+}
+
+void GreenupController::fail_all_pending_commands() {
+    std::lock_guard<std::mutex> lock(queue_mutex_);
+    while (!tx_queue_.empty()) {
+        auto item = std::move(tx_queue_.front());
+        tx_queue_.pop_front();
+        if (item.promise) {
+            item.promise->set_value(std::nullopt);
+        }
+    }
+}
+
+bool GreenupController::sleep_interruptible(int duration_ms) {
+    std::unique_lock<std::mutex> lock(queue_mutex_);
+    return !queue_cv_.wait_for(
+        lock,
+        std::chrono::milliseconds(std::max(0, duration_ms)),
+        [this]() { return stop_requested_.load(); });
+}
+
+void GreenupController::log(LogLevel level, const std::string& message) const {
+    if (callbacks_.on_log) {
+        callbacks_.on_log(level, message);
+    }
+}
+
+}  // namespace greenup

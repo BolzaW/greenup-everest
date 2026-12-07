@@ -1,0 +1,207 @@
+# SPDX-License-Identifier: Apache-2.0
+# Legrand Green'up Premium — Metal Pro 1-Point Configuration (Type 2S + Domestic 2P+T + RFID + OCPP 1.6J)
+# Connector 1: Type 2S socket (board_support / powermeter / connector_lock)
+# Connector 2: Domestic 2P+T Schuko socket (dom_board_support / dom_powermeter, 16A fixed)
+
+active_modules:
+  greenup_bsp:
+    module: GreenupPremiumBSP
+    mapping:
+      module:
+        evse: 1
+    config_module:
+      serial_port: /dev/ttyUSB0
+      target_side: auto
+      baud_rate: 115200
+      min_current_A: 8
+      nominal_voltage_V: 230.0
+      three_phase: false
+      dom_socket_mode: evse
+      enable_rfid_led_feedback: true
+      ocpp_connection_timeout_s: 30
+      disable_bluetooth: true
+      modbus_meter_mode: auto
+    connections:
+      auth:
+        - module_id: auth
+          implementation_id: main
+
+  rfid_reader:
+    module: GreenupRfidReader
+    config_module:
+      reader_type: auto
+      serial_port: /dev/ttyACM0
+      baud_rate: 9600
+      gpio_chip: gpiochip0
+      wiegand_d0_gpio: 17
+      wiegand_d1_gpio: 18
+      wiegand_reverse_uid_bytes: true
+      debounce_ms: 2000
+
+  persistent_store:
+    module: PersistentStore
+
+  evse_manager_t2s:
+    module: EvseManager
+    mapping:
+      module:
+        evse: 1
+    config_module:
+      connector_id: 1
+      evse_id: "1"
+      connector_type: "cType2"
+      session_logging: false
+      ac_hlc_enabled: false
+      ac_hlc_use_5percent: false
+      ac_enforce_hlc: false
+      external_ready_to_start_charging: true
+      request_zero_power_in_idle: true
+    connections:
+      bsp:
+        - module_id: greenup_bsp
+          implementation_id: board_support
+      powermeter_grid_side:
+        - module_id: greenup_bsp
+          implementation_id: powermeter
+      connector_lock:
+        - module_id: greenup_bsp
+          implementation_id: connector_lock
+      store:
+        - module_id: persistent_store
+          implementation_id: main
+
+  evse_manager_dom:
+    module: EvseManager
+    mapping:
+      module:
+        evse: 2
+    config_module:
+      connector_id: 2
+      evse_id: "2"
+      connector_type: "cType2"
+      session_logging: false
+      ac_hlc_enabled: false
+      ac_hlc_use_5percent: false
+      ac_enforce_hlc: false
+      external_ready_to_start_charging: true
+      request_zero_power_in_idle: true
+    connections:
+      bsp:
+        - module_id: greenup_bsp
+          implementation_id: dom_board_support
+      powermeter_grid_side:
+        - module_id: greenup_bsp
+          implementation_id: dom_powermeter
+      store:
+        - module_id: persistent_store
+          implementation_id: main
+
+  auth:
+    module: Auth
+    config_module:
+      connection_timeout: 30
+      selection_algorithm: PlugEventsLIFO
+    connections:
+      token_provider:
+        - module_id: rfid_reader
+          implementation_id: token_provider
+        - module_id: ocpp
+          implementation_id: auth_provider
+      token_validator:
+        - module_id: ocpp
+          implementation_id: auth_validator
+      evse_manager:
+        - module_id: evse_manager_t2s
+          implementation_id: evse
+        - module_id: evse_manager_dom
+          implementation_id: evse
+
+  ocpp:
+    module: OCPP
+    config_module:
+      ChargePointConfigPath: ocpp-config.json
+    connections:
+      evse_manager:
+        - module_id: evse_manager_t2s
+          implementation_id: evse
+        - module_id: evse_manager_dom
+          implementation_id: evse
+      reservation:
+        - module_id: auth
+          implementation_id: reservation
+      auth:
+        - module_id: auth
+          implementation_id: main
+      system:
+        - module_id: system
+          implementation_id: main
+      security:
+        - module_id: evse_security
+          implementation_id: main
+      evse_energy_sink:
+        - module_id: grid_connection_point
+          implementation_id: external_limits
+        - module_id: evse_t2s_ocpp_sink
+          implementation_id: external_limits
+        - module_id: evse_dom_ocpp_sink
+          implementation_id: external_limits
+
+  evse_security:
+    module: EvseSecurity
+
+  system:
+    module: System
+
+  energy_manager:
+    module: EnergyManager
+    connections:
+      energy_trunk:
+        - module_id: grid_connection_point
+          implementation_id: energy_grid
+
+  evse_t2s_ocpp_sink:
+    module: EnergyNode
+    mapping:
+      module:
+        evse: 1
+    config_module:
+      fuse_limit_A: 32.0
+      phase_count: 3
+    connections:
+      energy_consumer:
+        - module_id: evse_manager_t2s
+          implementation_id: energy_grid
+      powermeter:
+        - module_id: greenup_bsp
+          implementation_id: powermeter
+
+  evse_dom_ocpp_sink:
+    module: EnergyNode
+    mapping:
+      module:
+        evse: 2
+    config_module:
+      fuse_limit_A: 16.0
+      phase_count: 1
+    connections:
+      energy_consumer:
+        - module_id: evse_manager_dom
+          implementation_id: energy_grid
+      powermeter:
+        - module_id: greenup_bsp
+          implementation_id: dom_powermeter
+
+  grid_connection_point:
+    module: EnergyNode
+    mapping:
+      module:
+        evse: 0
+    config_module:
+      fuse_limit_A: 32.0
+      phase_count: 3
+    connections:
+      energy_consumer:
+        - module_id: evse_t2s_ocpp_sink
+          implementation_id: energy_grid
+        - module_id: evse_dom_ocpp_sink
+          implementation_id: energy_grid

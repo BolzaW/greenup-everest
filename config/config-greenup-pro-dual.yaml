@@ -1,0 +1,336 @@
+# SPDX-License-Identifier: Apache-2.0
+# Legrand Green'up Premium — Metal Pro 2-Point Configuration (Dual ATmega Side:49/48 + Shared RFID + DLM + OCPP 1.6J)
+# Right board (Side:49, target_side: right): Connector 1 = T2S, Connector 2 = 2P+T
+# Left  board (Side:48, target_side: left) : Connector 3 = T2S, Connector 4 = 2P+T
+# Both boards use `serial_port: auto` to auto-match /dev/ttyUSB* regardless of USB enumeration order.
+
+active_modules:
+  greenup_bsp_right:
+    module: GreenupPremiumBSP
+    mapping:
+      module:
+        evse: 1
+    config_module:
+      serial_port: auto
+      target_side: right
+      baud_rate: 115200
+      min_current_A: 8
+      nominal_voltage_V: 230.0
+      three_phase: false
+      dom_socket_mode: evse
+      enable_rfid_led_feedback: true
+      ocpp_connection_timeout_s: 30
+      disable_bluetooth: true
+      modbus_meter_mode: auto
+    connections:
+      auth:
+        - module_id: auth
+          implementation_id: main
+
+  greenup_bsp_left:
+    module: GreenupPremiumBSP
+    mapping:
+      module:
+        evse: 3
+    config_module:
+      serial_port: auto
+      target_side: left
+      baud_rate: 115200
+      min_current_A: 8
+      nominal_voltage_V: 230.0
+      three_phase: false
+      dom_socket_mode: evse
+      enable_rfid_led_feedback: true
+      ocpp_connection_timeout_s: 30
+      disable_bluetooth: true
+      modbus_meter_mode: auto
+    connections:
+      auth:
+        - module_id: auth
+          implementation_id: main
+
+  rfid_reader:
+    module: GreenupRfidReader
+    config_module:
+      reader_type: auto
+      serial_port: /dev/ttyACM0
+      baud_rate: 9600
+      gpio_chip: gpiochip0
+      wiegand_d0_gpio: 17
+      wiegand_d1_gpio: 18
+      wiegand_reverse_uid_bytes: true
+      debounce_ms: 2000
+
+  persistent_store:
+    module: PersistentStore
+
+  evse_manager_right_t2s:
+    module: EvseManager
+    mapping:
+      module:
+        evse: 1
+    config_module:
+      connector_id: 1
+      evse_id: "1"
+      connector_type: "cType2"
+      session_logging: false
+      ac_hlc_enabled: false
+      ac_hlc_use_5percent: false
+      ac_enforce_hlc: false
+      external_ready_to_start_charging: true
+      request_zero_power_in_idle: true
+    connections:
+      bsp:
+        - module_id: greenup_bsp_right
+          implementation_id: board_support
+      powermeter_grid_side:
+        - module_id: greenup_bsp_right
+          implementation_id: powermeter
+      connector_lock:
+        - module_id: greenup_bsp_right
+          implementation_id: connector_lock
+      store:
+        - module_id: persistent_store
+          implementation_id: main
+
+  evse_manager_right_dom:
+    module: EvseManager
+    mapping:
+      module:
+        evse: 2
+    config_module:
+      connector_id: 2
+      evse_id: "2"
+      connector_type: "cType2"
+      session_logging: false
+      ac_hlc_enabled: false
+      ac_hlc_use_5percent: false
+      ac_enforce_hlc: false
+      external_ready_to_start_charging: true
+      request_zero_power_in_idle: true
+    connections:
+      bsp:
+        - module_id: greenup_bsp_right
+          implementation_id: dom_board_support
+      powermeter_grid_side:
+        - module_id: greenup_bsp_right
+          implementation_id: dom_powermeter
+      store:
+        - module_id: persistent_store
+          implementation_id: main
+
+  evse_manager_left_t2s:
+    module: EvseManager
+    mapping:
+      module:
+        evse: 3
+    config_module:
+      connector_id: 3
+      evse_id: "3"
+      connector_type: "cType2"
+      session_logging: false
+      ac_hlc_enabled: false
+      ac_hlc_use_5percent: false
+      ac_enforce_hlc: false
+      external_ready_to_start_charging: true
+      request_zero_power_in_idle: true
+    connections:
+      bsp:
+        - module_id: greenup_bsp_left
+          implementation_id: board_support
+      powermeter_grid_side:
+        - module_id: greenup_bsp_left
+          implementation_id: powermeter
+      connector_lock:
+        - module_id: greenup_bsp_left
+          implementation_id: connector_lock
+      store:
+        - module_id: persistent_store
+          implementation_id: main
+
+  evse_manager_left_dom:
+    module: EvseManager
+    mapping:
+      module:
+        evse: 4
+    config_module:
+      connector_id: 4
+      evse_id: "4"
+      connector_type: "cType2"
+      session_logging: false
+      ac_hlc_enabled: false
+      ac_hlc_use_5percent: false
+      ac_enforce_hlc: false
+      external_ready_to_start_charging: true
+      request_zero_power_in_idle: true
+    connections:
+      bsp:
+        - module_id: greenup_bsp_left
+          implementation_id: dom_board_support
+      powermeter_grid_side:
+        - module_id: greenup_bsp_left
+          implementation_id: dom_powermeter
+      store:
+        - module_id: persistent_store
+          implementation_id: main
+
+  auth:
+    module: Auth
+    config_module:
+      connection_timeout: 30
+      selection_algorithm: PlugEventsLIFO
+    connections:
+      token_provider:
+        - module_id: rfid_reader
+          implementation_id: token_provider
+        - module_id: ocpp
+          implementation_id: auth_provider
+      token_validator:
+        - module_id: ocpp
+          implementation_id: auth_validator
+      evse_manager:
+        - module_id: evse_manager_right_t2s
+          implementation_id: evse
+        - module_id: evse_manager_right_dom
+          implementation_id: evse
+        - module_id: evse_manager_left_t2s
+          implementation_id: evse
+        - module_id: evse_manager_left_dom
+          implementation_id: evse
+
+  ocpp:
+    module: OCPP
+    config_module:
+      ChargePointConfigPath: ocpp-config.json
+    connections:
+      evse_manager:
+        - module_id: evse_manager_right_t2s
+          implementation_id: evse
+        - module_id: evse_manager_right_dom
+          implementation_id: evse
+        - module_id: evse_manager_left_t2s
+          implementation_id: evse
+        - module_id: evse_manager_left_dom
+          implementation_id: evse
+      reservation:
+        - module_id: auth
+          implementation_id: reservation
+      auth:
+        - module_id: auth
+          implementation_id: main
+      system:
+        - module_id: system
+          implementation_id: main
+      security:
+        - module_id: evse_security
+          implementation_id: main
+      evse_energy_sink:
+        - module_id: grid_connection_point
+          implementation_id: external_limits
+        - module_id: evse_right_t2s_sink
+          implementation_id: external_limits
+        - module_id: evse_right_dom_sink
+          implementation_id: external_limits
+        - module_id: evse_left_t2s_sink
+          implementation_id: external_limits
+        - module_id: evse_left_dom_sink
+          implementation_id: external_limits
+
+  evse_security:
+    module: EvseSecurity
+
+  system:
+    module: System
+
+  energy_manager:
+    module: EnergyManager
+    connections:
+      energy_trunk:
+        - module_id: grid_connection_point
+          implementation_id: energy_grid
+
+  evse_right_t2s_sink:
+    module: EnergyNode
+    mapping:
+      module:
+        evse: 1
+    config_module:
+      fuse_limit_A: 32.0
+      phase_count: 3
+    connections:
+      energy_consumer:
+        - module_id: evse_manager_right_t2s
+          implementation_id: energy_grid
+      powermeter:
+        - module_id: greenup_bsp_right
+          implementation_id: powermeter
+
+  evse_right_dom_sink:
+    module: EnergyNode
+    mapping:
+      module:
+        evse: 2
+    config_module:
+      fuse_limit_A: 16.0
+      phase_count: 1
+    connections:
+      energy_consumer:
+        - module_id: evse_manager_right_dom
+          implementation_id: energy_grid
+      powermeter:
+        - module_id: greenup_bsp_right
+          implementation_id: dom_powermeter
+
+  evse_left_t2s_sink:
+    module: EnergyNode
+    mapping:
+      module:
+        evse: 3
+    config_module:
+      fuse_limit_A: 32.0
+      phase_count: 3
+    connections:
+      energy_consumer:
+        - module_id: evse_manager_left_t2s
+          implementation_id: energy_grid
+      powermeter:
+        - module_id: greenup_bsp_left
+          implementation_id: powermeter
+
+  evse_left_dom_sink:
+    module: EnergyNode
+    mapping:
+      module:
+        evse: 4
+    config_module:
+      fuse_limit_A: 16.0
+      phase_count: 1
+    connections:
+      energy_consumer:
+        - module_id: evse_manager_left_dom
+          implementation_id: energy_grid
+      powermeter:
+        - module_id: greenup_bsp_left
+          implementation_id: dom_powermeter
+
+  grid_connection_point:
+    module: EnergyNode
+    mapping:
+      module:
+        evse: 0
+    config_module:
+      fuse_limit_A: 63.0
+      phase_count: 3
+    connections:
+      energy_consumer:
+        - module_id: evse_right_t2s_sink
+          implementation_id: energy_grid
+        - module_id: evse_right_dom_sink
+          implementation_id: energy_grid
+        - module_id: evse_left_t2s_sink
+          implementation_id: energy_grid
+        - module_id: evse_left_dom_sink
+          implementation_id: energy_grid
+      powermeter:
+        - module_id: greenup_bsp_right
+          implementation_id: grid_powermeter

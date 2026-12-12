@@ -18,15 +18,16 @@ set(EVEREST_CORE_DIST_DIR "$ENV{HOME}/checkout/everest-workspace/everest-core/bu
 set(EVEREST_CORE_SRC_DIR "${EVEREST_CORE_DIST_DIR}/../.."
     CACHE PATH "Path to the everest-core source directory")
 
-set(EVEREST_CORE_CMAKE_DIR "${EVEREST_CORE_DIST_DIR}/lib/cmake/everest-core")
-if(NOT EXISTS "${EVEREST_CORE_CMAKE_DIR}/ev-project-bootstrap.cmake")
+set(EVEREST_CORE_CMAKE_DIR "${EVEREST_CORE_SRC_DIR}/cmake")
+if(NOT EXISTS "${EVEREST_CORE_CMAKE_DIR}/everest-generate.cmake")
     message(FATAL_ERROR
         "Could not locate everest-core CMake scripts at ${EVEREST_CORE_CMAKE_DIR}. "
         "Pass -DEVEREST_CORE_DIST_DIR=/path/to/everest-core/build/dist")
 endif()
+list(APPEND CMAKE_PREFIX_PATH "${EVEREST_CORE_SRC_DIR}/build/_deps/everest-cmake-src")
 
 set(EVEREST_SCHEMA_DIR "${EVEREST_CORE_DIST_DIR}/share/everest/schemas")
-set(EV_PROJECT_INFO_SOURCE_DIR "${EVEREST_CORE_DIST_DIR}/share/everest/project_info")
+set(EV_PROJECT_INFO_SOURCE_DIR "${EVEREST_CORE_SRC_DIR}/lib/everest/project_info")
 
 find_package(fmt REQUIRED PATHS "${EVEREST_CORE_DIST_DIR}" NO_DEFAULT_PATH)
 find_package(ryml REQUIRED PATHS "${EVEREST_CORE_DIST_DIR}" NO_DEFAULT_PATH)
@@ -49,7 +50,7 @@ if(NOT nlohmann_json_FOUND)
 endif()
 find_package(nlohmann_json_schema_validator QUIET)
 if(NOT nlohmann_json_schema_validator_FOUND)
-    file(GLOB _NLOHMANN_SCHEMA_CPM_INC "$ENV{HOME}/.cache/CPM/nlohmann_json_schema_validator/*/nlohmann_json_schema_validator/src")
+    file(GLOB _NLOHMANN_SCHEMA_CPM_INC "$ENV{HOME}/.cache/CPM/nlohmann_json_schema_validator/*/nlohmann_json_schema_validator/src" "${EVEREST_CORE_SRC_DIR}/build/_deps/nlohmann_json_schema_validator-src/src")
     if(_NLOHMANN_SCHEMA_CPM_INC)
         list(GET _NLOHMANN_SCHEMA_CPM_INC 0 _NLOHMANN_SCHEMA_INC_DIR)
     endif()
@@ -65,15 +66,18 @@ if(NOT everest-cmake_FOUND)
     find_package(everest-cmake 0.7 COMPONENTS bundling REQUIRED)
 endif()
 
-include("${EVEREST_CORE_CMAKE_DIR}/ev-project-bootstrap.cmake")
-include("${EVEREST_CORE_CMAKE_DIR}/everest-core-targets.cmake")
+set_property(GLOBAL PROPERTY EVEREST_REQUIRED_EV_CLI_VERSION "0.0.0")
+function(ev_register_module_target)
+endfunction()
+include("${EVEREST_CORE_CMAKE_DIR}/ev-cli.cmake")
+include("${EVEREST_CORE_CMAKE_DIR}/everest-generate.cmake")
 
 if(NOT TARGET everest::framework)
     add_library(everest::framework SHARED IMPORTED)
     set_target_properties(everest::framework PROPERTIES
         IMPORTED_LOCATION "${EVEREST_CORE_DIST_DIR}/lib/libframework.so"
         INTERFACE_INCLUDE_DIRECTORIES "${EVEREST_CORE_SRC_DIR}/lib/everest/framework/include;${EVEREST_CORE_DIST_DIR}/../lib/everest/framework/generated;${EVEREST_CORE_SRC_DIR}/lib/everest/log/include;${EVEREST_CORE_SRC_DIR}/lib/everest/timer/include;${EVEREST_CORE_SRC_DIR}/lib/everest/sqlite/include;${EVEREST_CORE_DIST_DIR}/include/everest;${EVEREST_CORE_DIST_DIR}/include;${_NLOHMANN_SCHEMA_INC_DIR}"
-        INTERFACE_LINK_LIBRARIES "fmt::fmt;ryml::ryml;nlohmann_json::nlohmann_json;Boost::filesystem;Boost::log;Boost::program_options;Boost::thread;everest::util"
+        INTERFACE_LINK_LIBRARIES "fmt::fmt;ryml::ryml;nlohmann_json::nlohmann_json;Boost::filesystem;Boost::log;Boost::program_options;Boost::thread"
     )
 endif()
 

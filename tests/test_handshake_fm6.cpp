@@ -7,8 +7,13 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <cstring>
+#include <fcntl.h>
 #include <gtest/gtest.h>
 #include <mutex>
+#include <pty.h>
+#include <termios.h>
+#include <unistd.h>
 #include <vector>
 
 namespace greenup::test {
@@ -420,6 +425,165 @@ TEST(GreenupHandshakeFm6Test, AutoReconnectsAfterAtmegaRebootStateX) {
 
     ctrl.stop();
     sim.stop();
+}
+
+TEST(GreenupHandshakeFm6Test, SyncCommandTimeoutAndCoalescedCurrentCommands) {
+    AtmegaFm6Simulator sim{};
+    ASSERT_TRUE(sim.start());
+
+    auto cfg = make_fast_config(sim.slave_path());
+    GreenupController ctrl(cfg, {});
+    ctrl.start();
+    ASSERT_TRUE(wait_until([&]() { return ctrl.is_connected(); }));
+
+    // Coalesce multiple rapid CC commands & exercise helper methods
+    EXPECT_TRUE(ctrl.enqueue_command("CC:20", true));
+    EXPECT_TRUE(ctrl.enqueue_command("CC:16", true));
+    EXPECT_TRUE(ctrl.send_rfid_remote_start());
+
+    // Waiting for a reply type that will never arrive returns nullopt cleanly on timeout
+    const auto timed_out = ctrl.send_command_sync("ping", FrameType::ErrorCode, 60);
+    EXPECT_FALSE(timed_out.has_value());
+
+    // send_reset triggers State:X and automatic reconnect
+    EXPECT_TRUE(ctrl.send_reset());
+    ASSERT_TRUE(wait_until([&]() { return ctrl.is_connected(); }, 3000));
+
+    ctrl.stop();
+    sim.stop();
+}
+
+TEST(GreenupHandshakeFm6Test, KeepaliveTimeoutAndMidSessionBootloaderEscRecover) {
+    int master_fd = -1;
+    int slave_fd = -1;
+    char slave_name[256]{};
+    ASSERT_EQ(::openpty(&master_fd, &slave_fd, slave_name, nullptr, nullptr), 0);
+
+    struct termios tio {};
+    ASSERT_EQ(::tcgetattr(slave_fd, &tio), 0);
+    ::cfmakeraw(&tio);
+    ::tcsetattr(slave_fd, TCSANOW, &tio);
+    ::fcntl(master_fd, F_SETFL, O_NONBLOCK);
+
+    std::atomic<bool> stop_peer{false};
+    std::atomic<bool> suppress_pong{false};
+    std::atomic<bool> inject_esc{false};
+    std::atomic<int> saw_ping{0};
+
+    std::thread peer([&]() {
+        std::string rx_buf;
+        std::string raw_buf;
+        while (!stop_peer.load()) {
+            if (inject_esc.exchange(false)) {
+                const uint8_t esc = 0x1B;
+                (void)::write(master_fd, &esc, 1);
+            }
+            char buf[256];
+            const ssize_t n = ::read(master_fd, buf, sizeof(buf));
+            if (n > 0) {
+                for (ssize_t i = 0; i < n; ++i) {
+                    const char ch = buf[i];
+                    raw_buf.push_back(ch);
+                    if (raw_buf.size() >= 7 &&
+                        static_cast<uint8_t>(raw_buf[raw_buf.size() - 7]) == 27 &&
+                        static_cast<uint8_t>(raw_buf[raw_buf.size() - 1]) == 4) {
+                        const char* ack = "boot_exit\r\n";
+                        (void)::write(master_fd, ack, std::strlen(ack));
+                        raw_buf.clear();
+                        rx_buf.clear();
+                        continue;
+                    }
+                    if (ch == '\r' || ch == '\n') {
+                        if (!rx_buf.empty()) {
+                            auto reply = [&](const std::string& s) {
+                                const std::string f = s + "\r\n";
+                                (void)::write(master_fd, f.data(), f.size());
+                            };
+                            if (rx_buf == "RaspberryPiModeOK") reply("Side:49");
+                            else if (rx_buf == "SoftwareVersion?") reply("SoftwareVersion:V01.19.02");
+                            else if (rx_buf == "HardwareVersion?") reply("HardwareVersion:V02.01.00");
+                            else if (rx_buf == "Reference?") reply("Reference:058001");
+                            else if (rx_buf == "SerialNumber?") reply("SerialNumber:SN0001");
+                            else if (rx_buf == "FM?") reply("FM:6");
+                            else if (rx_buf == "BT?") reply("BT:0");
+                            else if (rx_buf == "CCEl?") reply("CCEl:32");
+                            else if (rx_buf == "ModbusEMA?") reply("ModbusEMA:0");
+                            else if (rx_buf == "ModbusDLMA?") reply("ModbusDLMA:0");
+                            else if (rx_buf == "RFIDE?") reply("RFIDE:1");
+                            else if (rx_buf == "RFIDUM?") reply("RFIDUM:1");
+                            else if (rx_buf == "T2COK") reply("T2C:1");
+                            else if (rx_buf == "2PCNOK") reply("2PC:0");
+                            else if (rx_buf == "E?") reply("E:0000");
+                            else if (rx_buf == "State?") reply("State:A");
+                            else if (rx_buf == "PP?") reply("PP:0");
+                            else if (rx_buf == "CP?") reply("CP:12");
+                            else if (rx_buf == "DOM?") reply("DOM:0");
+                            else if (rx_buf == "ping") {
+                                ++saw_ping;
+                                if (!suppress_pong.load()) {
+                                    reply("pong");
+                                }
+                            }
+                            rx_buf.clear();
+                        }
+                    } else {
+                        rx_buf.push_back(ch);
+                    }
+                }
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+    });
+
+    std::atomic<int> connects{0};
+    std::atomic<int> disconnects{0};
+    std::mutex log_mtx;
+    std::vector<std::string> logs;
+
+    auto cfg = make_fast_config(slave_name);
+    cfg.keepalive_interval_ms = 60;
+    cfg.max_missed_pongs = 1;
+    cfg.reconnect_delay_ms = 40;
+
+    GreenupController ctrl(
+        cfg,
+        {
+            [&](const ChargerIdentity&) { ++connects; },
+            [&](const std::string&) { ++disconnects; },
+            nullptr,
+            [&](LogLevel, const std::string& msg) {
+                std::lock_guard<std::mutex> lk(log_mtx);
+                logs.push_back(msg);
+            },
+        });
+    ctrl.start();
+
+    ASSERT_TRUE(wait_until([&]() { return connects.load() == 1 && saw_ping.load() >= 1; }, 3000));
+
+    // 1. Mid-session bootloader ESC (0x1B) triggers disconnect + 7-byte recovery + reconnect
+    inject_esc.store(true);
+    ASSERT_TRUE(wait_until([&]() { return disconnects.load() >= 1 && connects.load() >= 2; }, 3000));
+
+    // 2. Keepalive silence triggers keepalive timeout disconnect + reconnect
+    const int d_before = disconnects.load();
+    suppress_pong.store(true);
+    ASSERT_TRUE(wait_until([&]() { return disconnects.load() > d_before; }, 3000));
+    suppress_pong.store(false);
+    ASSERT_TRUE(wait_until([&]() { return ctrl.is_connected() && connects.load() >= 3; }, 3000));
+
+    ctrl.stop();
+    stop_peer.store(true);
+    peer.join();
+    ::close(master_fd);
+    ::close(slave_fd);
+
+    std::lock_guard<std::mutex> lk(log_mtx);
+    EXPECT_TRUE(std::any_of(logs.begin(), logs.end(), [](const std::string& m) {
+        return m.find("Bootloader ESC (0x1B) received mid-session") != std::string::npos;
+    }));
+    EXPECT_TRUE(std::any_of(logs.begin(), logs.end(), [](const std::string& m) {
+        return m.find("ATmega keepalive timeout") != std::string::npos;
+    }));
 }
 
 }  // namespace

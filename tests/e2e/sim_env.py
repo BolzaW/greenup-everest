@@ -191,14 +191,16 @@ class SimBoardClient:
         )
 
 
-def _terminate_proc(proc: Optional[subprocess.Popen], log_fh: Any = None, name: str = "proc") -> None:
+def _terminate_proc(
+    proc: Optional[subprocess.Popen], log_fh: Any = None, name: str = "proc", timeout: float = 4.0
+) -> None:
     if proc is None:
         return
     try:
         if proc.poll() is None:
             proc.send_signal(signal.SIGTERM)
             try:
-                proc.wait(timeout=4.0)
+                proc.wait(timeout=timeout)
             except subprocess.TimeoutExpired:
                 proc.kill()
                 proc.wait(timeout=2.0)
@@ -242,6 +244,7 @@ class SimEnvironment:
         ocpp_connection_timeout_s: int = 30,
         fast_timings: bool = True,
         keep_workdir: bool = False,
+        graceful_shutdown: Optional[bool] = None,
         extra_ocpp_config: Optional[Dict[str, Any]] = None,
     ):
         if profile not in ("single", "metal-1pt", "dual"):
@@ -265,6 +268,11 @@ class SimEnvironment:
         self.ocpp_connection_timeout_s = ocpp_connection_timeout_s
         self.fast_timings = fast_timings
         self.keep_workdir = keep_workdir
+        self.graceful_shutdown = (
+            (os.environ.get("EVEREST_GRACEFUL_SHUTDOWN", "0") in ("1", "true", "TRUE"))
+            if graceful_shutdown is None
+            else graceful_shutdown
+        )
         self.extra_ocpp_config = extra_ocpp_config or {}
 
         self.everest_dist = resolve_everest_dist()
@@ -334,7 +342,8 @@ class SimEnvironment:
             raise
 
     def stop(self) -> None:
-        _terminate_proc(self._everest_proc, self._everest_log, "everest")
+        ev_wait = 10.0 if self.graceful_shutdown else 4.0
+        _terminate_proc(self._everest_proc, self._everest_log, "everest", timeout=ev_wait)
         self._everest_proc = None
         self._everest_log = None
 
@@ -363,7 +372,8 @@ class SimEnvironment:
             hist = self.ocpp.history()
             if hist:
                 prev_seq = int(hist[-1]["seq"])
-        _terminate_proc(self._everest_proc, self._everest_log, "everest")
+        ev_wait = 10.0 if self.graceful_shutdown else 4.0
+        _terminate_proc(self._everest_proc, self._everest_log, "everest", timeout=ev_wait)
         self._everest_proc = None
         self._everest_log = None
         self._start_everest()
@@ -572,18 +582,21 @@ class SimEnvironment:
         )
 
         self._everest_log = open(self.everest_log_path(), "a", encoding="utf-8")
+        cmd = [
+            manager_bin,
+            "--prefix",
+            self.everest_dist,
+            "--config",
+            config_path,
+            "--settings",
+            settings_path,
+            "--user-config",
+            user_cfg_path,
+        ]
+        if self.graceful_shutdown:
+            cmd.append("--graceful-shutdown")
         self._everest_proc = subprocess.Popen(
-            [
-                manager_bin,
-                "--prefix",
-                self.everest_dist,
-                "--config",
-                config_path,
-                "--settings",
-                settings_path,
-                "--user-config",
-                user_cfg_path,
-            ],
+            cmd,
             cwd=self.workdir,
             env=env,
             stdout=self._everest_log,

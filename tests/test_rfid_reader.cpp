@@ -120,5 +120,84 @@ TEST(GreenupRfidReaderTest, ReadsAndDebouncesBadgesOverPosixPty) {
     EXPECT_EQ(uids[1], "11223344");
 }
 
+TEST(GreenupRfidReaderTest, HandlesMissingPortWithoutFloodingAndSupportsAlternateBaudRate) {
+    // 1. Missing port reports error status once and never crashes across reconnect attempts
+    std::mutex status_mtx;
+    std::vector<std::pair<bool, std::string>> statuses;
+    UsbAcmConfig missing_cfg{};
+    missing_cfg.serial_port = "/tmp/greenup_nonexistent_ttyACM99";
+    missing_cfg.reconnect_delay_ms = 30;
+    UsbAcmRfidReader missing_reader(
+        missing_cfg,
+        [](const std::string&) {},
+        [&](bool is_err, const std::string& msg) {
+            std::lock_guard<std::mutex> lk(status_mtx);
+            statuses.emplace_back(is_err, msg);
+        });
+    missing_reader.start();
+    std::this_thread::sleep_for(std::chrono::milliseconds(150));
+    EXPECT_FALSE(missing_reader.is_connected());
+    missing_reader.stop();
+    {
+        std::lock_guard<std::mutex> lk(status_mtx);
+        ASSERT_EQ(statuses.size(), 1U);
+        EXPECT_FALSE(statuses[0].first);  // Missing ttyACM0 is logged quietly (non-error) once
+    }
+
+    // 2. Alternate baud rate (1200) and mixed non-hex framing characters
+    int master_fd = -1;
+    int slave_fd = -1;
+    char slave_name[256]{};
+    ASSERT_EQ(::openpty(&master_fd, &slave_fd, slave_name, nullptr, nullptr), 0);
+
+    struct termios tio {};
+    ASSERT_EQ(::tcgetattr(slave_fd, &tio), 0);
+    ::cfmakeraw(&tio);
+    ::tcsetattr(slave_fd, TCSANOW, &tio);
+
+    std::mutex mtx;
+    std::vector<std::string> uids;
+    UsbAcmConfig alt_cfg{};
+    alt_cfg.serial_port = slave_name;
+    alt_cfg.baud_rate = 1200;
+    alt_cfg.debounce_ms = 500;
+    alt_cfg.reconnect_delay_ms = 40;
+
+    UsbAcmRfidReader reader(
+        alt_cfg,
+        [&](const std::string& uid) {
+            std::lock_guard<std::mutex> lk(mtx);
+            uids.push_back(uid);
+        });
+    reader.start();
+
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    while (!reader.is_connected() && std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    ASSERT_TRUE(reader.is_connected());
+
+    const char* msg = "\x02" "ab:cd-ef!\n";
+    ASSERT_EQ(::write(master_fd, msg, std::strlen(msg)), static_cast<ssize_t>(std::strlen(msg)));
+
+    const auto wait_end = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    while (std::chrono::steady_clock::now() < wait_end) {
+        {
+            std::lock_guard<std::mutex> lk(mtx);
+            if (!uids.empty()) {
+                break;
+            }
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+
+    reader.stop();
+    ::close(master_fd);
+    ::close(slave_fd);
+
+    ASSERT_EQ(uids.size(), 1U);
+    EXPECT_EQ(uids[0], "ABCDEF");
+}
+
 }  // namespace
 }  // namespace greenup::rfid::test

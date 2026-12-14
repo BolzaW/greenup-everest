@@ -527,5 +527,108 @@ TEST(GreenupStateMapperTest, DomesticSocketRemoteStartAndRemoteStopReleasesToSta
     sim.stop();
 }
 
+TEST(GreenupStateMapperTest, CoversRemainingStatesPpAmpacityAndEnableControl) {
+    RecordedActions rec{};
+    GreenupStateMapper mapper(rec.make_callbacks(), DomSocketMode::Evse);
+    auto id = make_default_identity(ChargerState::A);
+    id.hardware_max_current_A = 32;
+    id.min_safe_current_A = 8;
+    mapper.on_connected(id);
+    EXPECT_EQ(mapper.current_state(), ChargerState::A);
+
+    // PpAmpacity variants (13, 20, 63) + State:L from State:E -> Event::A + PpAmpacity::None
+    mapper.on_connected(make_default_identity(ChargerState::E));
+    rec.clear_records();
+    mapper.on_frame(parse_frame("PP:13"));
+    mapper.on_frame(parse_frame("PP:20"));
+    mapper.on_frame(parse_frame("PP:63"));
+    mapper.on_frame(parse_frame("State:L"));
+    ASSERT_EQ(rec.pp_events.size(), 4U);
+    EXPECT_EQ(rec.pp_events[0], PpAmpacity::A_13);
+    EXPECT_EQ(rec.pp_events[1], PpAmpacity::A_20);
+    EXPECT_EQ(rec.pp_events[2], PpAmpacity::A_63_3ph_70_1ph);
+    EXPECT_EQ(rec.pp_events[3], PpAmpacity::None);
+    EXPECT_TRUE(rec.has_event(TargetSlot::BoardSupport, BspEventKind::A));
+
+    // State:N (unsupported ventilation), State:O/P (DOM local stop), State:Q/Y/Z
+    rec.clear_records();
+    mapper.on_frame(parse_frame("State:N"));
+    EXPECT_TRUE(rec.has_event(TargetSlot::BoardSupport, BspEventKind::D));
+    EXPECT_TRUE(rec.has_raised(TargetSlot::BoardSupport, "evse_board_support/VentilationNotAvailable"));
+
+    mapper.on_frame(parse_frame("State:O"));
+    mapper.on_frame(parse_frame("State:P"));
+    EXPECT_TRUE(rec.has_event(TargetSlot::DomBoardSupport, BspEventKind::B));
+    ASSERT_EQ(rec.local_stops.size(), 1U);
+    EXPECT_EQ(rec.local_stops[0], TargetSlot::DomBoardSupport);
+
+    mapper.on_frame(parse_frame("State:Q"));
+    EXPECT_TRUE(rec.has_raised(TargetSlot::BoardSupport, "evse_board_support/VendorWarning"));
+    mapper.on_frame(parse_frame("State:Y"));
+    EXPECT_TRUE(rec.has_raised(TargetSlot::BoardSupport, "evse_board_support/PermanentFault"));
+    mapper.on_frame(parse_frame("State:Z"));
+    EXPECT_TRUE(rec.has_raised(TargetSlot::BoardSupport, "evse_board_support/VendorError"));
+
+    // t2s_enable(false) deferred when not in State:A, flushed upon returning to State:A
+    mapper.on_connected(make_default_identity(ChargerState::C));
+    rec.clear_records();
+    mapper.t2s_lock();
+    mapper.t2s_enable(false);
+    EXPECT_TRUE(rec.has_command("CAUNOK"));
+    EXPECT_FALSE(rec.has_command("T2CNOK"));
+    mapper.on_frame(parse_frame("State:A"));
+    EXPECT_TRUE(rec.has_command("T2CNOK"));
+
+    // Re-enabling T2S with cached PWM duty replays T2COK + CC + CAUOK
+    mapper.t2s_pwm_on(50.0);  // 30A cached while disabled
+    rec.clear_records();
+    mapper.t2s_enable(true);
+    EXPECT_TRUE(rec.has_command("T2COK"));
+    EXPECT_TRUE(rec.has_command("CC:30"));
+    EXPECT_TRUE(rec.has_command("CAUOK"));
+
+    // Deferred dom_enable(false) + t2s/dom cp_state_f, cp_state_e, allow_power_on, on_auth_used_to_start
+    mapper.on_connected(make_default_identity(ChargerState::F));
+    rec.clear_records();
+    mapper.dom_enable(false);
+    EXPECT_TRUE(rec.has_command("CAUNOK"));
+    EXPECT_FALSE(rec.has_command("2PCNOK"));
+    mapper.on_frame(parse_frame("State:A"));
+    EXPECT_TRUE(rec.has_command("2PCNOK"));
+
+    rec.clear_records();
+    mapper.dom_pwm_on(50.0);
+    mapper.dom_enable(true);
+    EXPECT_TRUE(rec.has_command("2PCOK"));
+    EXPECT_TRUE(rec.has_command("CAUOK"));
+
+    mapper.on_connected(make_default_identity(ChargerState::E));
+    rec.clear_records();
+    mapper.t2s_cp_state_e();
+    mapper.t2s_cp_state_f();
+    mapper.t2s_allow_power_on(false);
+    EXPECT_TRUE(rec.has_command("CAUNOK"));
+
+    mapper.on_connected(make_default_identity(ChargerState::H));
+    rec.clear_records();
+    mapper.dom_cp_state_e();
+    mapper.dom_cp_state_f();
+    mapper.dom_allow_power_on(false);
+    EXPECT_TRUE(rec.has_command("CAUNOK"));
+    EXPECT_TRUE(rec.has_command("RFIDA:3"));
+
+    mapper.on_connected(make_default_identity(ChargerState::A));
+    rec.clear_records();
+    mapper.on_auth_used_to_start("AABBCCDD");
+    ASSERT_EQ(rec.commands.size(), 3U);
+    EXPECT_EQ(rec.commands[0].first, "RFIDIdLP:AABBCCDD");
+    EXPECT_EQ(rec.commands[1].first, "RFIDA:1");
+    EXPECT_EQ(rec.commands[2].first, "RFIDId:AABBCCDD");
+    // Repeated call while already armed does not duplicate commands
+    rec.clear_records();
+    mapper.on_auth_used_to_start("AABBCCDD");
+    EXPECT_EQ(rec.commands.size(), 0U);
+}
+
 }  // namespace
 }  // namespace greenup::test

@@ -256,20 +256,32 @@ ReadStatus GreenupSerialTransport::read_line(std::string& out_line, int timeout_
 }
 
 std::vector<std::string> GreenupSerialTransport::discover_serial_candidates(const std::string& configured_port) {
-    if (!configured_port.empty() && configured_port != "auto") {
+    std::string search_dir;
+    if (configured_port.empty() || configured_port == "auto") {
+        search_dir = "/dev";
+    } else if (configured_port.rfind("auto:", 0) == 0) {
+        search_dir = configured_port.substr(5);
+        while (search_dir.size() > 1 && search_dir.back() == '/') {
+            search_dir.pop_back();
+        }
+        if (search_dir.empty()) {
+            search_dir = "/dev";
+        }
+    } else {
         return {configured_port};
     }
 
     std::vector<std::string> candidates;
-    DIR* dir = ::opendir("/dev");
+    DIR* dir = ::opendir(search_dir.c_str());
     if (dir == nullptr) {
         return candidates;
     }
 
+    const std::string prefix = (search_dir == "/") ? "/" : (search_dir + "/");
     while (struct dirent* entry = ::readdir(dir)) {
         const std::string_view name(entry->d_name);
         if (name.rfind("ttyUSB", 0) == 0) {
-            candidates.emplace_back("/dev/" + std::string(name));
+            candidates.emplace_back(prefix + std::string(name));
         }
     }
     ::closedir(dir);

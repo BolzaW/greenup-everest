@@ -40,3 +40,7 @@ Thumbs.db
 
 # Generated EVerest artifacts
 *.log
+
+# Python artifacts
+__pycache__/
+*.py[cod]

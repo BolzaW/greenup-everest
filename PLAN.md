@@ -71,6 +71,11 @@ Suite de drivers natifs **EVerest** (**C++17**, licence **Apache 2.0**) pour les
   4. Boot / redémarrage avec VE déjà branché (`State?` + `CP?` + `PP?` + `DOM?`) ;
   5. Résilience coupure USB / WebSocket / `CallError` sans deadlock de file TX.
 
+### Étape 5 bis — Environnement de simulation `FM:6` & Suite E2E complète *(Validée)*
+- Migration des configurations vers `OCPPmulti` (`Mode: Only1.6`, `config/ocpp-16-config.json`), découverte `auto:<dir>`, `INSTALL_RPATH "$ORIGIN/../../../lib"`, `unlock_when_deauthorized: true` et typage DOM `IEC62196Type2Cable` / `sCEE-7_7`.
+- Développement du simulateur haute-fidélité ATmega2560 `FM:6` (`tools/greenup-fm6-sim`, calé sur `../greenup-heart/src/`), du lecteur RFID USB CDC virtuel et du banc WebSocket OCPP 1.6J autonome (`tools/ocpp_bench.py`).
+- **Critère de validation** : **46/46 tests CTest** + **7/7 scénarios E2E** contre `manager` EVerest réel (`058001`, RFID, `058011` 2P+T, double-point inversé `058048` + bootloader + DLM, défauts `E:0007/0009/0015`, coupure USB & reboot).
+
 ### Étape 6 — Validation sur borne réelle (HIL) & Packaging déploiement
 - Campagne progressive sur borne Legrand sous firmware officiel `V01.19.02` :
   1. Handshake `FM:6` + lecture MID/télémétrie seule (sans véhicule).

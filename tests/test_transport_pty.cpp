@@ -4,6 +4,8 @@
 #include "GreenupSerialTransport.hpp"
 
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <gtest/gtest.h>
 #include <pty.h>
 #include <termios.h>
@@ -116,6 +118,36 @@ TEST(GreenupSerialTransportTest, DetectsDisconnectWhenPeerCloses) {
     std::string line;
     const ReadStatus st = transport.read_line(line, 200);
     EXPECT_EQ(st, ReadStatus::Disconnected);
+}
+
+TEST(GreenupSerialTransportTest, DiscoversAutoCandidatesInCustomDirectory) {
+    const auto tmp_dir = std::filesystem::temp_directory_path() / "greenup_discover_test";
+    std::error_code ec;
+    std::filesystem::remove_all(tmp_dir, ec);
+    ASSERT_TRUE(std::filesystem::create_directories(tmp_dir, ec));
+
+    // Create dummy entries: only ttyUSB* should be returned, sorted lexicographically
+    { std::ofstream(tmp_dir / "ttyUSB1"); }
+    { std::ofstream(tmp_dir / "ttyUSB0"); }
+    { std::ofstream(tmp_dir / "ttyACM0"); }
+    { std::ofstream(tmp_dir / "other_dev"); }
+
+    const auto found = GreenupSerialTransport::discover_serial_candidates("auto:" + tmp_dir.string() + "/");
+    ASSERT_EQ(found.size(), 2U);
+    EXPECT_EQ(found[0], (tmp_dir / "ttyUSB0").string());
+    EXPECT_EQ(found[1], (tmp_dir / "ttyUSB1").string());
+
+    // Explicit path passthrough
+    const auto explicit_list = GreenupSerialTransport::discover_serial_candidates("/tmp/custom_port");
+    ASSERT_EQ(explicit_list.size(), 1U);
+    EXPECT_EQ(explicit_list[0], "/tmp/custom_port");
+
+    // Non-existent directory returns empty vector cleanly
+    const auto missing = GreenupSerialTransport::discover_serial_candidates(
+        "auto:/tmp/greenup_nonexistent_dir_12345");
+    EXPECT_TRUE(missing.empty());
+
+    std::filesystem::remove_all(tmp_dir, ec);
 }
 
 }  // namespace

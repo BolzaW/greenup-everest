@@ -330,7 +330,7 @@ void GreenupPremiumBSP::publish_capabilities_for_identity(const greenup::Charger
         dom_caps.min_phase_count_export = 1;
         dom_caps.supports_changing_phases_during_charging = false;
         dom_caps.supports_cp_state_E = false;
-        dom_caps.connector_type = types::evse_board_support::Connector_type::IEC62196Type2Socket;
+        dom_caps.connector_type = types::evse_board_support::Connector_type::IEC62196Type2Cable;
 
         p_dom_board_support->publish_capabilities(dom_caps);
         p_dom_board_support->publish_ac_nr_of_phases_available(1);

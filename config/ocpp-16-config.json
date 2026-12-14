@@ -1,0 +1,60 @@
+{
+  "Internal": {
+    "ChargePointId": "GREENUP_058001",
+    "CentralSystemURI": "127.0.0.1:9000/GREENUP_058001",
+    "ChargeBoxSerialNumber": "GREENUP058001",
+    "ChargePointModel": "Green'up Premium",
+    "ChargePointVendor": "Legrand",
+    "FirmwareVersion": "V01.19.02",
+    "AllowChargingProfileWithoutStartSchedule": true,
+    "LogMessages": true
+  },
+  "Core": {
+    "AllowOfflineTxForUnknownId": false,
+    "AuthorizeRemoteTxRequests": true,
+    "AuthorizationCacheEnabled": true,
+    "ClockAlignedDataInterval": 900,
+    "ConnectionTimeOut": 30,
+    "ConnectorPhaseRotation": "0.RST,1.RST",
+    "GetConfigurationMaxKeys": 100,
+    "HeartbeatInterval": 30,
+    "LocalAuthorizeOffline": false,
+    "LocalPreAuthorize": false,
+    "MeterValuesAlignedData": "Energy.Active.Import.Register",
+    "MeterValuesSampledData": "Energy.Active.Import.Register,Current.Import,Power.Active.Import,Voltage",
+    "MeterValueSampleInterval": 10,
+    "NumberOfConnectors": 1,
+    "ResetRetries": 1,
+    "StopTransactionOnEVSideDisconnect": true,
+    "StopTransactionOnInvalidId": true,
+    "StopTxnAlignedData": "Energy.Active.Import.Register",
+    "StopTxnSampledData": "Energy.Active.Import.Register",
+    "SupportedFeatureProfiles": "Core,FirmwareManagement,RemoteTrigger,Reservation,LocalAuthListManagement,SmartCharging",
+    "TransactionMessageAttempts": 5,
+    "TransactionMessageRetryInterval": 5,
+    "UnlockConnectorOnEVSideDisconnect": true,
+    "WebSocketPingInterval": 10
+  },
+  "FirmwareManagement": {
+    "SupportedFileTransferProtocols": "FTP"
+  },
+  "Security": {
+    "CpoName": "Greenup",
+    "AuthorizationKey": "AABBCCDDEEFFGGHH",
+    "SecurityProfile": 0
+  },
+  "LocalAuthListManagement": {
+    "LocalAuthListEnabled": true,
+    "LocalAuthListMaxLength": 42,
+    "SendLocalListMaxLength": 42
+  },
+  "Reservation": {
+    "ReserveConnectorZeroSupported": true
+  },
+  "SmartCharging": {
+    "ChargeProfileMaxStackLevel": 42,
+    "ChargingScheduleAllowedChargingRateUnit": "Current,Power",
+    "ChargingScheduleMaxPeriods": 42,
+    "MaxChargingProfilesInstalled": 42
+  }
+}

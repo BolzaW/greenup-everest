@@ -56,6 +56,7 @@ active_modules:
       ac_enforce_hlc: false
       external_ready_to_start_charging: true
       request_zero_power_in_idle: true
+      unlock_when_deauthorized: true
     connections:
       bsp:
         - module_id: greenup_bsp
@@ -89,9 +90,11 @@ active_modules:
           implementation_id: evse
 
   ocpp:
-    module: OCPP
+    module: OCPPmulti
     config_module:
-      ChargePointConfigPath: ocpp-config.json
+      Mode: Only1.6
+      EnableLegacyConfigMigration: true
+      ChargePointConfigPath: ocpp-16-config.json
     connections:
       evse_manager:
         - module_id: evse_manager_1
@@ -119,6 +122,10 @@ active_modules:
 
   system:
     module: System
+    connections:
+      store:
+        - module_id: persistent_store
+          implementation_id: main
 
   energy_manager:
     module: EnergyManager

@@ -25,4 +25,7 @@ target_link_libraries(${MODULE_NAME}
     PRIVATE
         greenup_rfid
 )
+set_target_properties(${MODULE_NAME} PROPERTIES
+    INSTALL_RPATH "\$ORIGIN/../../../lib;${EVEREST_CORE_DIST_DIR}/lib"
+)
 # ev@c55432ab-152c-45a9-9d2e-7281d50c69c3:v1

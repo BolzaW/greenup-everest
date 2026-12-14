@@ -1,7 +1,7 @@
 description: Native EVerest hardware driver for Legrand Green'up Premium EV chargers (Official Firmware V01.X.X, OCPP FM:6 Pro mode)
 config:
   serial_port:
-    description: Serial port connected to the Legrand ATmega2560 power board (or "auto" to scan /dev/ttyUSB* by target_side)
+    description: Serial port connected to the Legrand ATmega2560 power board ("auto" for /dev/ttyUSB*, or "auto:<dir>" for custom directories)
     type: string
     default: /dev/ttyUSB0
   target_side:

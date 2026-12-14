@@ -11,6 +11,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(BUILD_TESTING "Build unit tests" ON)
+option(BUILD_SIMULATOR "Build FM:6 hardware simulator" ON)
 set(greenup-everest_USE_PYTHON_VENV OFF CACHE BOOL "Use system ev-cli" FORCE)
 
 set(EVEREST_CORE_DIST_DIR "/workspace/everest-core/build/dist"
@@ -93,6 +94,10 @@ ev_add_project(
     EV_PROJECT_NAME greenup-everest
     SKIP_DOC_GENERATION
 )
+
+if(BUILD_SIMULATOR AND NOT TARGET greenup_fm6_sim)
+    add_subdirectory(tools/greenup-fm6-sim)
+endif()
 
 if(BUILD_TESTING)
     enable_testing()

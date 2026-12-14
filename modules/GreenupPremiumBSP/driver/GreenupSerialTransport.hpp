@@ -56,7 +56,8 @@ public:
     /// Waits up to `timeout_ms` for a complete line (`\r\n`, `\n`, or `\r`) or `0x1B`.
     ReadStatus read_line(std::string& out_line, int timeout_ms);
 
-    /// Returns candidate serial device paths (`/dev/ttyUSB*` sorted when `configured_port == "auto"`).
+    /// Returns candidate serial device paths (`/dev/ttyUSB*` sorted when `configured_port == "auto"`,
+    /// or `<dir>/ttyUSB*` sorted when `configured_port == "auto:<dir>"`).
     static std::vector<std::string> discover_serial_candidates(const std::string& configured_port);
 
 private:

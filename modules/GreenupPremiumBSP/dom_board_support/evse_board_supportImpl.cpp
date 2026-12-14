@@ -27,7 +27,7 @@ void evse_board_supportImpl::ready() {
     caps.min_phase_count_export = 1;
     caps.supports_changing_phases_during_charging = false;
     caps.supports_cp_state_E = false;
-    caps.connector_type = types::evse_board_support::Connector_type::IEC62196Type2Socket;
+    caps.connector_type = types::evse_board_support::Connector_type::IEC62196Type2Cable;
 
     publish_capabilities(caps);
     publish_ac_nr_of_phases_available(1);

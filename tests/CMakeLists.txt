@@ -24,6 +24,13 @@ if(NOT TARGET greenup_rfid)
     )
 endif()
 
+if(NOT TARGET greenup_fm6_sim)
+    add_subdirectory(
+        "${CMAKE_CURRENT_SOURCE_DIR}/../tools/greenup-fm6-sim"
+        "${CMAKE_CURRENT_BINARY_DIR}/greenup_fm6_sim"
+    )
+endif()
+
 find_package(GTest QUIET)
 if(NOT GTest_FOUND)
     include(FetchContent)
@@ -46,6 +53,7 @@ add_executable(greenup_driver_tests
     test_energy_integrator.cpp
     test_rfid_reader.cpp
     test_kitcom_regression_matrix.cpp
+    test_fm6_simulator.cpp
 )
 
 target_compile_features(greenup_driver_tests PRIVATE cxx_std_17)
@@ -61,9 +69,18 @@ target_link_libraries(greenup_driver_tests
     PRIVATE
         greenup_driver
         greenup_rfid
+        greenup_fm6_sim
         GTest::gtest_main
         util
 )
 
 include(GoogleTest)
 gtest_discover_tests(greenup_driver_tests)
+
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_FOUND)
+    add_test(
+        NAME OcppBenchTest
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test_ocpp_bench.py"
+    )
+endif()

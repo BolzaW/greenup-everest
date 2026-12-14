@@ -122,7 +122,11 @@ Raspberry Pi OS 64-bit Lite est basé sur **Debian 12 (Bookworm) `aarch64`**. Po
 
 ## 4. Test bench OCPP 1.6J indépendant (PC Windows)
 
-Lancer sur le PC Windows un serveur CSMS OCPP 1.6J interactif (Python `websockets` + `ocpp`, port `9000`) permettant de journaliser tous les messages entrants et d'envoyer des commandes à la demande :
+Le dépôt fournit [tools/ocpp_bench.py](../tools/ocpp_bench.py), un serveur CSMS OCPP 1.6J interactif écrit en **Python stdlib pure** (aucun paquet `pip` requis sous Windows ou Linux) journalisant toutes les trames entrantes/sortantes et permettant d'envoyer des commandes à la demande :
+
+```powershell
+python tools\ocpp_bench.py --host 0.0.0.0 --port 9000
+```
 
 | Commande test bench | Action OCPP 1.6J envoyée | Usage dans le plan de test |
 | :--- | :--- | :--- |
@@ -173,8 +177,8 @@ Lancer sur le PC Windows un serveur CSMS OCPP 1.6J interactif (Python `websocket
 | ID | Précondition | Action | Résultat attendu (Borne / Logs / CSMS) | Statut |
 | :---: | :--- | :--- | :--- | :---: |
 | **E1** | Charge en cours (`State:E`) | Mettre la charge en pause côté véhicule (ou ouvrir S2) | ATmega passe en `State:I`. Driver émet `PowerOff` + `BspEvent::B`. CSMS reçoit `StatusNotification(SuspendedEV)`. | [ ] |
-| **E2** | Borne en `State:I` (`SuspendedEV`) | Envoyer `remote_stop <txId>` depuis le test bench | Driver envoie `CAUNOK` + `RFIDA:3` (`t2s_unlock`). ATmega exécute la clôture, déverrouille le câble, revient en `State:A` + `OCPPStatus:Available`. CSMS reçoit `StopTransaction` + `Available`/`Preparing`. | [ ] |
-| **E3** | Véhicule resté branché après **E2** | Relancer immédiatement `remote_start TEST_TAG 1` | Une nouvelle transaction démarre sans débrancher physiquement le câble (`State:B` → `State:E`). | [ ] |
+| **E2** | Borne en `State:I` (`SuspendedEV`) | Envoyer `remote_stop <txId>` depuis le test bench | Driver envoie `CAUNOK` + `RFIDA:3` (`t2s_unlock` déclenché grâce à `unlock_when_deauthorized: true`). ATmega exécute la clôture, déverrouille le câble, revient en `State:A` + `OCPPStatus:Available`. CSMS reçoit `StopTransaction` + `Finishing` (ou `Available` après retrait). | [ ] |
+| **E3** | Câble débranché puis rebranché après **E2** | Débrancher le câble (`Available`) puis rebrancher (`Preparing`) et lancer `remote_start TEST_TAG 1` | Une nouvelle transaction démarre proprement (`State:B` → `State:E`). | [ ] |
 
 ### Phase F — `UnlockConnector`, `ChangeAvailability` & Résilience
 

@@ -47,7 +47,17 @@ target_link_libraries(greenup_rfid
 )
 
 if(GREENUP_HAS_LIBGPIOD)
+    include(CheckSymbolExists)
+    set(CMAKE_REQUIRED_INCLUDES ${LIBGPIOD_INCLUDE_DIRS})
+    set(CMAKE_REQUIRED_LIBRARIES ${LIBGPIOD_LIBRARIES})
+    check_symbol_exists(gpiod_chip_open_by_name "gpiod.h" GREENUP_HAVE_LIBGPIOD_V1)
+    unset(CMAKE_REQUIRED_INCLUDES)
+    unset(CMAKE_REQUIRED_LIBRARIES)
+
     target_compile_definitions(greenup_rfid PUBLIC GREENUP_HAVE_LIBGPIOD=1)
+    if(NOT GREENUP_HAVE_LIBGPIOD_V1)
+        target_compile_definitions(greenup_rfid PUBLIC GREENUP_LIBGPIOD_V2=1)
+    endif()
     target_include_directories(greenup_rfid PRIVATE ${LIBGPIOD_INCLUDE_DIRS})
     target_link_libraries(greenup_rfid PUBLIC ${LIBGPIOD_LIBRARIES})
 endif()

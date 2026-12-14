@@ -63,6 +63,9 @@ public:
     /// Simulates plugging a T2S cable in `FM:6` (anti-sequestration: stays in State:A unlocked, emits Preparing-T2S).
     void simulate_t2s_plug_in(int pp_ampacity = 32);
 
+    /// Simulates plugging a 2P+T domestic plug in `FM:6` (stays in State:A, emits Preparing-DOM).
+    void simulate_dom_plug_in();
+
     /// Simulates EV suspending charge (`State:E` -> `State:I`).
     void simulate_ev_suspend();
 
@@ -83,6 +86,10 @@ public:
     ChargerState current_state() const;
     int current_setpoint_A() const;
     bool charge_authorized() const;
+    int fm_eeprom() const;
+    int ccel_value() const;
+    bool badge_read() const;
+    bool badge_anim() const;
 
 private:
     void run_loop();
@@ -101,6 +108,7 @@ private:
     mutable std::mutex state_mutex_;
     bool in_bootloader_{false};
     int fm_{6};
+    int fm_eeprom_{6};
     bool bt_enabled_{false};
     int ccel_{32};
     bool modbus_ema_{false};
@@ -115,6 +123,8 @@ private:
     int cp_voltage_{12};
     int pp_ampacity_{0};
     bool dom_present_{false};
+    bool badge_read_{false};
+    bool badge_anim_{false};
     bool badge_accepted_{false};
     bool cable_locked_{false};
     bool cau_{false};

@@ -3,6 +3,7 @@
 
 #include "GreenupPremiumBSP.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <ctime>
@@ -258,13 +259,23 @@ void GreenupPremiumBSP::subscribe_auth_status() {
                 return;
             }
             const std::string& uid = msg.token.id_token.value;
+            bool target_is_this_charger = true;
+            if (msg.token.connectors.has_value() && !msg.token.connectors->empty() &&
+                info.mapping.has_value()) {
+                const int base_evse = info.mapping->evse;
+                const auto& conns = *msg.token.connectors;
+                target_is_this_charger =
+                    std::find(conns.begin(), conns.end(), base_evse) != conns.end() ||
+                    (dom_mode_ == greenup::DomSocketMode::Evse &&
+                     std::find(conns.begin(), conns.end(), base_evse + 1) != conns.end());
+            }
             using Status = types::authorization::TokenValidationStatus;
             switch (msg.status) {
             case Status::Processing:
                 mapper_->on_auth_processing(uid);
                 break;
             case Status::Accepted:
-                mapper_->on_auth_accepted(uid, true);
+                mapper_->on_auth_accepted(uid, target_is_this_charger);
                 break;
             case Status::Rejected:
                 mapper_->on_auth_rejected(uid);
@@ -274,10 +285,13 @@ void GreenupPremiumBSP::subscribe_auth_status() {
                 mapper_->on_auth_cancelled();
                 break;
             case Status::UsedToStart:
-                mapper_->on_auth_used_to_start(uid);
+                if (target_is_this_charger) {
+                    mapper_->on_auth_used_to_start(uid);
+                }
                 break;
             case Status::UsedToStop:
-                mapper_->on_auth_used_to_stop();
+                // EvseManager stops only the targeted connector via cp_state_X1() + unlock();
+                // never broadcast-stop here to avoid interrupting the other side on dual-point stations.
                 break;
             case Status::UsedToReauthorize:
                 break;

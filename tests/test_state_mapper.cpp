@@ -325,9 +325,28 @@ TEST(GreenupStateMapperTest, TranslatesAuthValidationFeedbackToAtmegaLedCommands
 
     rec.clear_records();
     mapper.on_auth_accepted("04a1b2c3", true);
-    ASSERT_EQ(rec.commands.size(), 2U);
-    EXPECT_EQ(rec.commands[0].first, "RFIDA:1");
-    EXPECT_EQ(rec.commands[1].first, "RFIDId:04A1B2C3");
+    ASSERT_EQ(rec.commands.size(), 3U);
+    EXPECT_EQ(rec.commands[0].first, "RFIDIdLP:04A1B2C3");
+    EXPECT_EQ(rec.commands[1].first, "RFIDA:1");
+    EXPECT_EQ(rec.commands[2].first, "RFIDId:04A1B2C3");
+
+    // When Processing preceded Accepted, RFIDIdLP is not duplicated
+    mapper.on_connected(make_default_identity(ChargerState::A));
+    rec.clear_records();
+    mapper.on_auth_processing("DEADBEEF");
+    mapper.on_auth_accepted("DEADBEEF", true);
+    ASSERT_EQ(rec.commands.size(), 4U);
+    EXPECT_EQ(rec.commands[0].first, "RFIDIdLP:DEADBEEF");
+    EXPECT_EQ(rec.commands[1].first, "RFIDA:5");
+    EXPECT_EQ(rec.commands[2].first, "RFIDA:1");
+    EXPECT_EQ(rec.commands[3].first, "RFIDId:DEADBEEF");
+
+    // Non-targeted charger in dual-point station receives RFIDA:2 idle
+    mapper.on_connected(make_default_identity(ChargerState::A));
+    rec.clear_records();
+    mapper.on_auth_accepted("DEADBEEF", false);
+    ASSERT_EQ(rec.commands.size(), 1U);
+    EXPECT_EQ(rec.commands[0].first, "RFIDA:2");
 }
 
 template <typename Predicate>
@@ -436,6 +455,72 @@ TEST(GreenupStateMapperTest, EndToEndPtyRemoteStartChargeStateIStopAndFaultRecov
     ASSERT_TRUE(wait_until([&]() {
         std::lock_guard<std::mutex> lock(rec.mtx);
         return rec.has_cleared(TargetSlot::BoardSupport, "ac_rcd/DC");
+    }));
+
+    ctrl->stop();
+    sim.stop();
+}
+
+TEST(GreenupStateMapperTest, DomesticSocketRemoteStartAndRemoteStopReleasesToStateA) {
+    SimulatorConfig sim_cfg{};
+    sim_cfg.reference = "059044";
+    sim_cfg.dom_enabled = true;
+    AtmegaFm6Simulator sim(sim_cfg);
+    ASSERT_TRUE(sim.start());
+
+    RecordedActions rec;
+    std::unique_ptr<GreenupController> ctrl;
+
+    StateMapperActions live_actions{};
+    live_actions.emit_bsp_event = [&](TargetSlot slot, BspEventKind ev) {
+        std::lock_guard<std::mutex> lock(rec.mtx);
+        rec.events.emplace_back(slot, ev);
+    };
+    live_actions.send_command = [&](std::string cmd, bool coalesce) {
+        if (ctrl) {
+            ctrl->enqueue_command(std::move(cmd), coalesce);
+        }
+    };
+
+    GreenupStateMapper live_mapper(std::move(live_actions), DomSocketMode::Evse);
+
+    ControllerConfig cfg{};
+    cfg.serial_port = sim.slave_path();
+    cfg.dom_socket_mode = DomSocketMode::Evse;
+    cfg.command_timeout_ms = 300;
+    cfg.bootloader_wait_ms = 50;
+    cfg.reconnect_delay_ms = 50;
+
+    std::atomic<bool> connected{false};
+    ControllerCallbacks cbs{};
+    cbs.on_connected = [&](const ChargerIdentity& id) {
+        live_mapper.on_connected(id);
+        connected.store(true);
+    };
+    cbs.on_frame = [&](const ParsedFrame& f) {
+        live_mapper.on_frame(f);
+    };
+
+    ctrl = std::make_unique<GreenupController>(cfg, cbs);
+    ctrl->start();
+    ASSERT_TRUE(wait_until([&]() { return connected.load(); }));
+
+    // 1. Plug in 2P+T -> Preparing-DOM -> DomBoardSupport emits B
+    sim.simulate_dom_plug_in();
+    ASSERT_TRUE(wait_until([&]() {
+        std::lock_guard<std::mutex> lock(rec.mtx);
+        return rec.has_event(TargetSlot::DomBoardSupport, BspEventKind::B);
+    }));
+
+    // 2. RemoteStart on DOM -> dom_pwm_on(50%) -> State:F -> CAUOK -> State:G (dom_relais_on)
+    live_mapper.dom_pwm_on(50.0);
+    ASSERT_TRUE(wait_until([&]() { return live_mapper.dom_relais_on(); }));
+    EXPECT_EQ(sim.current_state(), ChargerState::G);
+
+    // 3. RemoteStop on DOM (dom_cp_state_x1 without connector_lock) -> CAUNOK + RFIDA:3 -> State:A
+    live_mapper.dom_cp_state_x1();
+    ASSERT_TRUE(wait_until([&]() {
+        return sim.current_state() == ChargerState::A && !live_mapper.dom_relais_on();
     }));
 
     ctrl->stop();

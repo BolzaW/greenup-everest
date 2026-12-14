@@ -416,7 +416,45 @@ bool GreenupController::probe_and_handshake_port(const std::string& port, Charge
         return false;
     }
 
-    // Step 8: CCEl? -> unlock to 32A ONLY if < 32 (zero unnecessary EEPROM writes)
+    // Step 8: FM? -> enforce FM:6 ONLY if FM != 6 (must run BEFORE ModbusEMA/DLMA because FM:6 resets ModbusDLMA=0)
+    if (auto fm = query_during_handshake(cmd::kFunctioningModeQuery, FrameType::FunctioningMode, tmo, disc)) {
+        out_identity.functioning_mode = fm->int_value;
+        if (fm->int_value != 6) {
+            log(LogLevel::Info,
+                "Switching ATmega from FM:" + std::to_string(fm->int_value) + " to FM:6 (OCPP fail-closed)");
+            if (auto fm6 = query_during_handshake(cmd::kFunctioningModeOcpp, FrameType::FunctioningMode, tmo, disc)) {
+                out_identity.functioning_mode = fm6->int_value;
+            } else if (disc) {
+                return false;
+            }
+        }
+    } else if (disc) {
+        return false;
+    }
+
+    // Step 9: BT? -> BTNOK ONLY if disable_bluetooth && BT == 1
+    // Note: BTNOK triggers factoryResetEEPROM() (wiping EEAddrOpMode and CCEl), so we immediately re-enforce FM:6
+    // and handle CCEl? afterwards.
+    if (auto bt = query_during_handshake(cmd::kBluetoothQuery, FrameType::BluetoothEnabled, tmo, disc)) {
+        out_identity.bluetooth_enabled = bt->bool_value;
+        if (config_.disable_bluetooth && bt->bool_value) {
+            log(LogLevel::Info, "Disabling ATmega Bluetooth module (BTNOK) and re-enforcing FM:6");
+            if (auto bt0 = query_during_handshake(cmd::kBluetoothDisable, FrameType::BluetoothEnabled, tmo, disc)) {
+                out_identity.bluetooth_enabled = bt0->bool_value;
+            } else if (disc) {
+                return false;
+            }
+            if (auto fm6 = query_during_handshake(cmd::kFunctioningModeOcpp, FrameType::FunctioningMode, tmo, disc)) {
+                out_identity.functioning_mode = fm6->int_value;
+            } else if (disc) {
+                return false;
+            }
+        }
+    } else if (disc) {
+        return false;
+    }
+
+    // Step 10: CCEl? -> unlock to 32A ONLY if < 32 (zero unnecessary EEPROM writes; runs after BTNOK/FM:6)
     if (auto ccel = query_during_handshake(cmd::kEepromCurrentLimitQuery, FrameType::EepromCurrentLimit, tmo, disc)) {
         if (ccel->int_value < 32) {
             log(LogLevel::Info,
@@ -430,7 +468,7 @@ bool GreenupController::probe_and_handshake_port(const std::string& port, Charge
         return false;
     }
 
-    // Step 9: ModbusEMA? & ModbusDLMA? (auto = read-only; explicit = write ONLY if different)
+    // Step 11: ModbusEMA? & ModbusDLMA? (runs AFTER FM:6 so FM:6 never resets ModbusDLMA back to 0)
     if (auto ema = query_during_handshake(cmd::kModbusEmaQuery, FrameType::ModbusExternalMeter, tmo, disc)) {
         out_identity.modbus_ema = ema->bool_value;
     } else if (disc) {
@@ -464,37 +502,6 @@ bool GreenupController::probe_and_handshake_port(const std::string& port, Charge
                 return false;
             }
         }
-    }
-
-    // Step 10: FM? -> enforce FM:6 ONLY if FM != 6 (zero unnecessary EEPROM writes)
-    if (auto fm = query_during_handshake(cmd::kFunctioningModeQuery, FrameType::FunctioningMode, tmo, disc)) {
-        out_identity.functioning_mode = fm->int_value;
-        if (fm->int_value != 6) {
-            log(LogLevel::Info,
-                "Switching ATmega from FM:" + std::to_string(fm->int_value) + " to FM:6 (OCPP fail-closed)");
-            if (auto fm6 = query_during_handshake(cmd::kFunctioningModeOcpp, FrameType::FunctioningMode, tmo, disc)) {
-                out_identity.functioning_mode = fm6->int_value;
-            } else if (disc) {
-                return false;
-            }
-        }
-    } else if (disc) {
-        return false;
-    }
-
-    // Step 11: BT? -> BTNOK ONLY if disable_bluetooth && BT == 1
-    if (auto bt = query_during_handshake(cmd::kBluetoothQuery, FrameType::BluetoothEnabled, tmo, disc)) {
-        out_identity.bluetooth_enabled = bt->bool_value;
-        if (config_.disable_bluetooth && bt->bool_value) {
-            log(LogLevel::Info, "Disabling ATmega Bluetooth module (BTNOK)");
-            if (auto bt0 = query_during_handshake(cmd::kBluetoothDisable, FrameType::BluetoothEnabled, tmo, disc)) {
-                out_identity.bluetooth_enabled = bt0->bool_value;
-            } else if (disc) {
-                return false;
-            }
-        }
-    } else if (disc) {
-        return false;
     }
 
     // Step 12: OCPPCTO:<ms>

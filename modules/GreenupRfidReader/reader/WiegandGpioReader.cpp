@@ -10,6 +10,19 @@
 
 namespace greenup::rfid {
 
+namespace {
+
+#if defined(GREENUP_HAVE_LIBGPIOD) && defined(GREENUP_LIBGPIOD_V2)
+std::string normalize_gpio_chip_path(const std::string& gpio_chip) {
+    if (gpio_chip.empty() || gpio_chip.front() == '/') {
+        return gpio_chip;
+    }
+    return "/dev/" + gpio_chip;
+}
+#endif
+
+}  // namespace
+
 WiegandGpioReader::WiegandGpioReader(WiegandGpioConfig config, UidCallback on_uid, StatusCallback on_status)
     : config_(std::move(config)),
       on_uid_(std::move(on_uid)),
@@ -21,7 +34,18 @@ WiegandGpioReader::~WiegandGpioReader() {
 }
 
 bool WiegandGpioReader::probe_chip(const std::string& gpio_chip) {
-#if defined(GREENUP_HAVE_LIBGPIOD)
+#if defined(GREENUP_HAVE_LIBGPIOD) && defined(GREENUP_LIBGPIOD_V2)
+    if (gpio_chip.empty()) {
+        return false;
+    }
+    const std::string path = normalize_gpio_chip_path(gpio_chip);
+    gpiod_chip* chip = ::gpiod_chip_open(path.c_str());
+    if (chip == nullptr) {
+        return false;
+    }
+    ::gpiod_chip_close(chip);
+    return true;
+#elif defined(GREENUP_HAVE_LIBGPIOD)
     if (gpio_chip.empty()) {
         return false;
     }
@@ -62,6 +86,123 @@ void WiegandGpioReader::run_loop() {
         on_status_(true, "Wiegand GPIO reader unavailable: built without libgpiod");
     }
     return;
+#elif defined(GREENUP_LIBGPIOD_V2)
+    const std::string chip_path = normalize_gpio_chip_path(config_.gpio_chip);
+    gpiod_chip* chip = ::gpiod_chip_open(chip_path.c_str());
+    if (chip == nullptr) {
+        if (on_status_) {
+            on_status_(true, "Could not open GPIO chip '" + chip_path + "' for Wiegand-34 reader");
+        }
+        return;
+    }
+
+    gpiod_line_settings* settings = ::gpiod_line_settings_new();
+    gpiod_line_config* line_cfg = ::gpiod_line_config_new();
+    gpiod_request_config* req_cfg = ::gpiod_request_config_new();
+    gpiod_edge_event_buffer* event_buf = ::gpiod_edge_event_buffer_new(64);
+    if (!settings || !line_cfg || !req_cfg || !event_buf) {
+        if (event_buf) ::gpiod_edge_event_buffer_free(event_buf);
+        if (req_cfg) ::gpiod_request_config_free(req_cfg);
+        if (line_cfg) ::gpiod_line_config_free(line_cfg);
+        if (settings) ::gpiod_line_settings_free(settings);
+        ::gpiod_chip_close(chip);
+        if (on_status_) {
+            on_status_(true, "Failed to allocate libgpiod v2 structures for Wiegand-34 reader");
+        }
+        return;
+    }
+
+    ::gpiod_line_settings_set_direction(settings, GPIOD_LINE_DIRECTION_INPUT);
+    ::gpiod_line_settings_set_edge_detection(settings, GPIOD_LINE_EDGE_FALLING);
+
+    const unsigned int offsets[2] = {
+        static_cast<unsigned int>(config_.d0_gpio),
+        static_cast<unsigned int>(config_.d1_gpio),
+    };
+    if (::gpiod_line_config_add_line_settings(line_cfg, offsets, 2, settings) != 0) {
+        ::gpiod_edge_event_buffer_free(event_buf);
+        ::gpiod_request_config_free(req_cfg);
+        ::gpiod_line_config_free(line_cfg);
+        ::gpiod_line_settings_free(settings);
+        ::gpiod_chip_close(chip);
+        if (on_status_) {
+            on_status_(true, "Failed to configure Wiegand GPIO lines D0/D1 on '" + chip_path + "'");
+        }
+        return;
+    }
+
+    ::gpiod_request_config_set_consumer(req_cfg, "greenup-rfid");
+    gpiod_line_request* request = ::gpiod_chip_request_lines(chip, req_cfg, line_cfg);
+    ::gpiod_request_config_free(req_cfg);
+    ::gpiod_line_config_free(line_cfg);
+    ::gpiod_line_settings_free(settings);
+
+    if (request == nullptr) {
+        ::gpiod_edge_event_buffer_free(event_buf);
+        ::gpiod_chip_close(chip);
+        if (on_status_) {
+            on_status_(true, "Failed to request falling-edge events on Wiegand GPIO lines");
+        }
+        return;
+    }
+
+    active_.store(true);
+    if (on_status_) {
+        on_status_(false,
+                   "Wiegand-34 GPIO reader active on " + chip_path +
+                   " (D0=GPIO" + std::to_string(config_.d0_gpio) +
+                   ", D1=GPIO" + std::to_string(config_.d1_gpio) + ")");
+    }
+
+    uint64_t raw_bits = 0;
+    int bit_count = 0;
+
+    while (!stop_requested_.load()) {
+        const int64_t timeout_ns = (bit_count > 0)
+            ? static_cast<int64_t>(config_.frame_timeout_ms) * 1000000LL
+            : 200000000LL;
+
+        const int ret = ::gpiod_line_request_wait_edge_events(request, timeout_ns);
+        if (ret < 0) {
+            break;
+        }
+        if (ret == 0) {
+            if (bit_count > 0) {
+                if (auto uid = decode_wiegand34(raw_bits, bit_count, config_.reverse_uid_bytes)) {
+                    if (debouncer_.should_emit(*uid) && on_uid_) {
+                        on_uid_(*uid);
+                    }
+                }
+                raw_bits = 0;
+                bit_count = 0;
+            }
+            continue;
+        }
+
+        const int num_events = ::gpiod_line_request_read_edge_events(request, event_buf, 64);
+        if (num_events < 0) {
+            break;
+        }
+        for (int i = 0; i < num_events; ++i) {
+            gpiod_edge_event* ev = ::gpiod_edge_event_buffer_get_event(event_buf, static_cast<unsigned long>(i));
+            if (ev == nullptr || ::gpiod_edge_event_get_event_type(ev) != GPIOD_EDGE_EVENT_FALLING_EDGE) {
+                continue;
+            }
+            const unsigned int offset = ::gpiod_edge_event_get_line_offset(ev);
+            if (bit_count < 64) {
+                raw_bits <<= 1U;
+                if (offset == static_cast<unsigned int>(config_.d1_gpio)) {
+                    raw_bits |= 1ULL;
+                }
+                ++bit_count;
+            }
+        }
+    }
+
+    ::gpiod_edge_event_buffer_free(event_buf);
+    ::gpiod_line_request_release(request);
+    ::gpiod_chip_close(chip);
+    active_.store(false);
 #else
     gpiod_chip* chip = ::gpiod_chip_open_by_name(config_.gpio_chip.c_str());
     if (chip == nullptr) {

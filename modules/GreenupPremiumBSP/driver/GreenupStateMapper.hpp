@@ -154,6 +154,7 @@ private:
     bool t2s_preparing_{false};
     bool t2s_badge_armed_{false};
     bool t2s_remote_badge_pending_{false};
+    bool rfid_lp_sent_{false};
     std::optional<int> t2s_pending_amps_;
     std::optional<int> t2s_last_sent_amps_;
     bool t2s_pending_disable_{false};

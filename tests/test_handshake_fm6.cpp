@@ -167,6 +167,67 @@ TEST(GreenupHandshakeFm6Test, ProvisionsModbusMeterWhenExplicitlyConfigured) {
     sim.stop();
 }
 
+TEST(GreenupHandshakeFm6Test, SwitchFromFm1WithDlmMeterPreservesModbusDlma) {
+    SimulatorConfig sim_cfg{};
+    sim_cfg.fm = 1;
+    sim_cfg.ccel = 16;
+    sim_cfg.bt_enabled = true;
+    sim_cfg.modbus_ema = false;
+    sim_cfg.modbus_dlma = false;
+
+    AtmegaFm6Simulator sim(sim_cfg);
+    ASSERT_TRUE(sim.start());
+
+    auto cfg = make_fast_config(sim.slave_path());
+    cfg.modbus_meter_mode = ModbusMeterMode::DlmMeter;
+
+    GreenupController ctrl(cfg, {});
+    ctrl.start();
+
+    ASSERT_TRUE(wait_until([&]() { return ctrl.is_connected(); }));
+
+    const auto id = ctrl.identity();
+    EXPECT_EQ(id.functioning_mode, 6);
+    EXPECT_EQ(sim.fm_eeprom(), 6);
+    EXPECT_EQ(sim.ccel_value(), 32);
+    EXPECT_FALSE(id.bluetooth_enabled);
+    EXPECT_TRUE(id.modbus_ema);
+    EXPECT_TRUE(id.modbus_dlma);
+
+    ctrl.stop();
+    sim.stop();
+}
+
+TEST(GreenupHandshakeFm6Test, BtnokInFm6ReEnforcesFm6EepromAndUnlocksCcel) {
+    SimulatorConfig sim_cfg{};
+    sim_cfg.fm = 6;
+    sim_cfg.ccel = 16;
+    sim_cfg.bt_enabled = true;
+
+    AtmegaFm6Simulator sim(sim_cfg);
+    ASSERT_TRUE(sim.start());
+
+    auto cfg = make_fast_config(sim.slave_path());
+    cfg.disable_bluetooth = true;
+
+    GreenupController ctrl(cfg, {});
+    ctrl.start();
+
+    ASSERT_TRUE(wait_until([&]() { return ctrl.is_connected(); }));
+
+    const auto cmds = sim.received_commands();
+    auto btnok_it = std::find(cmds.begin(), cmds.end(), "BTNOK");
+    ASSERT_NE(btnok_it, cmds.end());
+    auto fm6_it = std::find(btnok_it, cmds.end(), "FM:6");
+    EXPECT_NE(fm6_it, cmds.end());
+    EXPECT_EQ(sim.fm_eeprom(), 6);
+    EXPECT_EQ(sim.ccel_value(), 32);
+    EXPECT_FALSE(ctrl.identity().bluetooth_enabled);
+
+    ctrl.stop();
+    sim.stop();
+}
+
 TEST(GreenupHandshakeFm6Test, RecoversFromBootloaderEscAndCompletesHandshake) {
     SimulatorConfig sim_cfg{};
     sim_cfg.start_in_bootloader = true;

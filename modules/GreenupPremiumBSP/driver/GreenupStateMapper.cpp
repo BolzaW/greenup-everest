@@ -240,6 +240,7 @@ void GreenupStateMapper::on_connected(const ChargerIdentity& identity) {
         t2s_last_sent_amps_.reset();
         t2s_remote_badge_pending_ = false;
         dom_remote_badge_pending_ = false;
+        rfid_lp_sent_ = false;
 
         if (comm_fault_raised_) {
             comm_fault_raised_ = false;
@@ -288,6 +289,7 @@ void GreenupStateMapper::on_disconnected(const std::string& reason) {
         dom_remote_badge_pending_ = false;
         t2s_preparing_ = false;
         dom_preparing_ = false;
+        rfid_lp_sent_ = false;
 
         set_t2s_relais_locked(false, cb);
         emit_t2s_cp_locked(BspEventKind::F, cb);
@@ -392,6 +394,7 @@ void GreenupStateMapper::handle_ocpp_status_locked(OcppStatusKind status, Pendin
     case OcppStatusKind::Available:
         t2s_preparing_ = false;
         dom_preparing_ = false;
+        rfid_lp_sent_ = false;
         t2s_badge_armed_ = false;
         t2s_remote_badge_pending_ = false;
         dom_remote_badge_pending_ = false;
@@ -427,9 +430,11 @@ void GreenupStateMapper::handle_state_transition_locked(ChargerState new_state, 
     case ChargerState::A:
         t2s_preparing_ = false;
         dom_preparing_ = false;
+        rfid_lp_sent_ = false;
         t2s_badge_armed_ = false;
         t2s_remote_badge_pending_ = false;
         dom_remote_badge_pending_ = false;
+        rfid_lp_sent_ = false;
         driver_initiated_t2s_stop_ = false;
         driver_initiated_dom_stop_ = false;
         t2s_last_sent_amps_.reset();
@@ -867,8 +872,10 @@ void GreenupStateMapper::dom_cp_state_x1() {
         if (!connected_) {
             return;
         }
-        if (state_ == ChargerState::F || is_dom_energized_state(state_)) {
+        if (state_ == ChargerState::F || is_dom_energized_state(state_) || state_ == ChargerState::O) {
+            driver_initiated_dom_stop_ = true;
             cb.commands.emplace_back(std::string(cmd::kChargeAuthNok), false);
+            cb.commands.emplace_back(format_rfid_auth(3), false);
         }
     }
     flush_callbacks(cb);
@@ -888,6 +895,9 @@ void GreenupStateMapper::dom_cp_state_f() {
             return;
         }
         cb.commands.emplace_back(std::string(cmd::kChargeAuthNok), false);
+        if (state_ == ChargerState::F || is_dom_energized_state(state_) || state_ == ChargerState::O) {
+            cb.commands.emplace_back(format_rfid_auth(3), false);
+        }
     }
     flush_callbacks(cb);
 }
@@ -923,6 +933,7 @@ void GreenupStateMapper::on_auth_processing(std::string_view uid) {
         if (!connected_ || state_ != ChargerState::A) {
             return;
         }
+        rfid_lp_sent_ = true;
         cb.commands.emplace_back(format_rfid_id_lp(uid), false);
         cb.commands.emplace_back(format_rfid_auth(5), false);
     }
@@ -938,9 +949,14 @@ void GreenupStateMapper::on_auth_accepted(std::string_view uid, bool target_is_t
         }
         if (target_is_this_charger) {
             t2s_badge_armed_ = true;
+            if (!rfid_lp_sent_) {
+                cb.commands.emplace_back(format_rfid_id_lp(uid), false);
+            }
+            rfid_lp_sent_ = false;
             cb.commands.emplace_back(format_rfid_auth(1), false);
             cb.commands.emplace_back(format_rfid_id(uid), false);
         } else {
+            rfid_lp_sent_ = false;
             cb.commands.emplace_back(format_rfid_auth(2), false);
         }
     }
@@ -954,6 +970,7 @@ void GreenupStateMapper::on_auth_rejected(std::string_view uid) {
         if (!connected_ || state_ != ChargerState::A) {
             return;
         }
+        rfid_lp_sent_ = false;
         cb.commands.emplace_back(format_rfid_id_lp(uid), false);
         cb.commands.emplace_back(format_rfid_auth(0), false);
     }
@@ -967,6 +984,7 @@ void GreenupStateMapper::on_auth_cancelled() {
         if (!connected_ || state_ != ChargerState::A) {
             return;
         }
+        rfid_lp_sent_ = false;
         cb.commands.emplace_back(format_rfid_auth(3), false);
     }
     flush_callbacks(cb);
@@ -981,6 +999,10 @@ void GreenupStateMapper::on_auth_used_to_start(std::string_view uid) {
         }
         if (state_ == ChargerState::A && !t2s_badge_armed_) {
             t2s_badge_armed_ = true;
+            if (!rfid_lp_sent_) {
+                cb.commands.emplace_back(format_rfid_id_lp(uid), false);
+            }
+            rfid_lp_sent_ = false;
             cb.commands.emplace_back(format_rfid_auth(1), false);
             cb.commands.emplace_back(format_rfid_id(uid), false);
         }

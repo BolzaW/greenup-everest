@@ -17,6 +17,7 @@ AtmegaFm6Simulator::AtmegaFm6Simulator(SimulatorConfig config)
     : config_(std::move(config)),
       in_bootloader_(config_.start_in_bootloader),
       fm_(config_.fm),
+      fm_eeprom_(config_.fm),
       bt_enabled_(config_.bt_enabled),
       ccel_(config_.ccel),
       modbus_ema_(config_.modbus_ema),
@@ -131,6 +132,20 @@ void AtmegaFm6Simulator::simulate_t2s_plug_in(int pp_ampacity) {
     }
 }
 
+void AtmegaFm6Simulator::simulate_dom_plug_in() {
+    std::lock_guard<std::mutex> lock(state_mutex_);
+    dom_present_ = true;
+    if (fm_ == 6 && rfid_enabled_ && rfid_usage_mode_ && !badge_accepted_) {
+        state_ = ChargerState::A;
+        write_line_locked("OCPPStatus:Preparing-DOM");
+    } else if (dom_enabled_) {
+        state_ = ChargerState::F;
+        write_line_locked("SBF:1");
+        write_line_locked("Start");
+        write_line_locked("State:F");
+    }
+}
+
 void AtmegaFm6Simulator::simulate_ev_suspend() {
     std::lock_guard<std::mutex> lock(state_mutex_);
     state_ = ChargerState::I;
@@ -206,6 +221,26 @@ int AtmegaFm6Simulator::current_setpoint_A() const {
 bool AtmegaFm6Simulator::charge_authorized() const {
     std::lock_guard<std::mutex> lock(state_mutex_);
     return cau_;
+}
+
+int AtmegaFm6Simulator::fm_eeprom() const {
+    std::lock_guard<std::mutex> lock(state_mutex_);
+    return fm_eeprom_;
+}
+
+int AtmegaFm6Simulator::ccel_value() const {
+    std::lock_guard<std::mutex> lock(state_mutex_);
+    return ccel_;
+}
+
+bool AtmegaFm6Simulator::badge_read() const {
+    std::lock_guard<std::mutex> lock(state_mutex_);
+    return badge_read_;
+}
+
+bool AtmegaFm6Simulator::badge_anim() const {
+    std::lock_guard<std::mutex> lock(state_mutex_);
+    return badge_anim_;
 }
 
 void AtmegaFm6Simulator::run_loop() {
@@ -350,10 +385,12 @@ void AtmegaFm6Simulator::handle_command(const std::string& cmd_line) {
     }
     if (cmd_line.rfind("FM:", 0) == 0) {
         fm_ = std::atoi(cmd_line.c_str() + 3);
+        fm_eeprom_ = fm_;
         ++eeprom_writes_;
         if (fm_ == 6) {
             cau_ = false;
             bt_enabled_ = false;
+            modbus_dlma_ = false;
         }
         write_line_locked("FM:" + std::to_string(fm_));
         return;
@@ -363,7 +400,10 @@ void AtmegaFm6Simulator::handle_command(const std::string& cmd_line) {
         return;
     }
     if (cmd_line == "BTNOK") {
+        // Real ATmega BTNOK calls factoryResetEEPROM(): wipes EEAddrOpMode to 0xFF and resets CCEl to CCS!
         bt_enabled_ = false;
+        fm_eeprom_ = 0xFF;
+        ccel_ = config_.ccs;
         ++eeprom_writes_;
         write_line_locked("BT:0");
         return;
@@ -447,6 +487,9 @@ void AtmegaFm6Simulator::handle_command(const std::string& cmd_line) {
                 state_ = ChargerState::E;
                 write_line_locked("State:E");
             }
+        } else if (state_ == ChargerState::F && dom_enabled_) {
+            state_ = ChargerState::G;
+            write_line_locked("State:G");
         }
         return;
     }
@@ -464,7 +507,18 @@ void AtmegaFm6Simulator::handle_command(const std::string& cmd_line) {
         } else if (state_ == ChargerState::I) {
             state_ = ChargerState::J;
             write_line_locked("State:J");
+        } else if (state_ == ChargerState::G || state_ == ChargerState::H) {
+            state_ = ChargerState::F;
+            write_line_locked("State:F");
         }
+        return;
+    }
+    if (cmd_line.rfind("RFIDIdLP:", 0) == 0) {
+        if (state_ == ChargerState::A && !badge_read_) {
+            badge_read_ = true;
+            badge_anim_ = true;
+        }
+        write_line_locked(cmd_line);
         return;
     }
     if (cmd_line == "RFIDA:1") {
@@ -481,11 +535,18 @@ void AtmegaFm6Simulator::handle_command(const std::string& cmd_line) {
             write_line_locked("SBF:1");
             write_line_locked("Start");
             write_line_locked("State:B");
+        } else if (badge_accepted_ && state_ == ChargerState::A && dom_present_ && dom_enabled_) {
+            state_ = ChargerState::F;
+            write_line_locked("SBF:1");
+            write_line_locked("Start");
+            write_line_locked("State:F");
         }
         return;
     }
     if (cmd_line == "RFIDA:3") {
-        // Real FM:6 + RFIDE:1 charge_stop_t2s_finish() behavior (also works from State:I / J / B)
+        // Real FM:6 + RFIDE:1 charge_stop_t2s_finish() / charge_stop_dom_contactor() behavior
+        badge_read_ = false;
+        badge_anim_ = false;
         badge_accepted_ = false;
         cau_ = false;
         cable_locked_ = false;

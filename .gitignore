@@ -1,5 +1,6 @@
 # Build directories
 build/
+build-tests/
 cmake-build-*/
 dist/
 out/

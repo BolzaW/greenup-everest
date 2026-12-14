@@ -13,7 +13,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 option(BUILD_TESTING "Build unit tests" ON)
 set(greenup-everest_USE_PYTHON_VENV OFF CACHE BOOL "Use system ev-cli" FORCE)
 
-set(EVEREST_CORE_DIST_DIR "$ENV{HOME}/checkout/everest-workspace/everest-core/build/dist"
+set(EVEREST_CORE_DIST_DIR "/workspace/everest-core/build/dist"
     CACHE PATH "Path to the everest-core installed dist directory")
 set(EVEREST_CORE_SRC_DIR "${EVEREST_CORE_DIST_DIR}/../.."
     CACHE PATH "Path to the everest-core source directory")

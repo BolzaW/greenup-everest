@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout greenup-everest
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: greenup-everest
 
@@ -25,7 +25,7 @@ jobs:
             libcurl4-openssl-dev mosquitto
 
       - name: Checkout latest everest-core main
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: EVerest/everest-core
           ref: main

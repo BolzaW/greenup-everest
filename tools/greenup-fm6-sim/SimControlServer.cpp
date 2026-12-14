@@ -237,11 +237,13 @@ void SimControlServer::stop() {
     }
     if (listen_fd_ >= 0) {
         ::shutdown(listen_fd_, SHUT_RDWR);
-        ::close(listen_fd_);
-        listen_fd_ = -1;
     }
     if (thread_.joinable()) {
         thread_.join();
+    }
+    if (listen_fd_ >= 0) {
+        ::close(listen_fd_);
+        listen_fd_ = -1;
     }
     if (!socket_path_.empty()) {
         std::error_code ec;

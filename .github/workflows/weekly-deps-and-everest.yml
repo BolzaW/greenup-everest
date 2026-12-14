@@ -1,0 +1,94 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Weekly Upstream & E2E Check
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+jobs:
+  check-upstream-and-e2e:
+    name: Upstream everest-core Compatibility & Full E2E
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout greenup-everest
+        uses: actions/checkout@v4
+        with:
+          path: greenup-everest
+
+      - name: Install system & EVerest dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential cmake ninja-build pkg-config git python3-venv python3-yaml \
+            libboost-all-dev libgpiod-dev libssl-dev libsqlite3-dev \
+            libcurl4-openssl-dev mosquitto
+
+      - name: Checkout latest everest-core main
+        uses: actions/checkout@v4
+        with:
+          repository: EVerest/everest-core
+          ref: main
+          path: everest-core
+
+      - name: Resolve everest-core commit SHA
+        id: ev_sha
+        run: |
+          echo "sha=$(git -C everest-core rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache built everest-core dist
+        id: cache_everest
+        uses: actions/cache@v4
+        with:
+          path: |
+            everest-core/build/dist
+            everest-core/build/venv
+            everest-core/build/_deps/everest-cmake-src
+          key: everest-core-ubuntu24-${{ steps.ev_sha.outputs.sha }}
+
+      - name: Build & install everest-core (if cache miss)
+        if: steps.cache_everest.outputs.cache-hit != 'true'
+        run: |
+          cmake -S everest-core -B everest-core/build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX="$PWD/everest-core/build/dist" \
+            -DBUILD_TESTING=OFF \
+            -DEVEREST_ENABLE_JS_SUPPORT=OFF \
+            -DEVEREST_ENABLE_RS_SUPPORT=OFF \
+            -DEVEREST_EXCLUDE_MODULES=PacketSniffer
+          cmake --build everest-core/build -j
+          cmake --install everest-core/build
+
+      - name: Build & install greenup-everest against latest everest-core
+        run: |
+          cmake -S greenup-everest -B greenup-everest/build -G Ninja \
+            -DEVEREST_CORE_DIST_DIR="$PWD/everest-core/build/dist" \
+            -DEV_CLI="$PWD/everest-core/build/venv/bin/ev-cli" \
+            -Deverest-cmake_DIR="$PWD/everest-core/build/_deps/everest-cmake-src"
+          cmake --build greenup-everest/build -j
+          cmake --install greenup-everest/build --prefix "$PWD/everest-core/build/dist"
+
+      - name: Validate EVerest YAML configs
+        run: |
+          for cfg in single metal-1pt dual; do
+            "$PWD/everest-core/build/dist/bin/manager" --check \
+              --prefix "$PWD/everest-core/build/dist" \
+              --config "$PWD/greenup-everest/config/config-greenup-pro-${cfg}.yaml"
+          done
+
+      - name: Run CTest (50 tests)
+        run: ctest --test-dir greenup-everest/build --output-on-failure
+
+      - name: Run full E2E suite (7 scenarios)
+        env:
+          EVEREST_CORE_DIST_DIR: ${{ github.workspace }}/everest-core/build/dist
+          GREENUP_FM6_SIM_BIN: ${{ github.workspace }}/greenup-everest/build/tools/greenup-fm6-sim/greenup-fm6-sim
+          EVEREST_GRACEFUL_SHUTDOWN: "1"
+        run: python3 -m unittest discover -s greenup-everest/tests/e2e -p "test_*.py" -v
+
+      - name: Check latest GoogleTest release tag
+        run: |
+          LATEST_GTEST=$(git ls-remote --tags --refs https://github.com/google/googletest.git 'v*' \
+            | awk -F/ '{print $NF}' | sort -V | tail -n1)
+          echo "Latest upstream GoogleTest tag: ${LATEST_GTEST}"
+          grep -n "googletest/archive\|URL https://github.com/google/googletest" greenup-everest/tests/CMakeLists.txt || true

@@ -140,7 +140,7 @@ TEST(KitComZeroBugRegressionMatrix, Scenario1_NoPhysicalRfidAndRemoteStart) {
 
     // OCPP RemoteStartTransaction -> EvseManager calls pwm_on(26.67%) [16A]
     rig.mapper->t2s_pwm_on(26.67);
-    ASSERT_TRUE(wait_until([&]() { return rig.mapper->t2s_relais_on(); }));
+    ASSERT_TRUE(wait_until([&]() { return rig.mapper->t2s_relay_on(); }));
     EXPECT_EQ(rig.sim.current_state(), ChargerState::E);
     EXPECT_EQ(rig.sim.current_setpoint_A(), 16);
     EXPECT_TRUE(rig.sim.cable_locked());
@@ -158,11 +158,11 @@ TEST(KitComZeroBugRegressionMatrix, Scenario2_StopAndRestartFromStateISuspendedE
         return !rig.events.empty() && rig.events.back().second == BspEventKind::B;
     }));
     rig.mapper->t2s_pwm_on(26.67);
-    ASSERT_TRUE(wait_until([&]() { return rig.mapper->t2s_relais_on(); }));
+    ASSERT_TRUE(wait_until([&]() { return rig.mapper->t2s_relay_on(); }));
 
     rig.sim.simulate_ev_suspend();
     ASSERT_TRUE(wait_until([&]() {
-        return rig.sim.current_state() == ChargerState::I && !rig.mapper->t2s_relais_on();
+        return rig.sim.current_state() == ChargerState::I && !rig.mapper->t2s_relay_on();
     }));
 
     // End transaction from State:I -> CAUNOK + RFIDA:3 -> cleanly back to State:A unlocked
@@ -179,7 +179,7 @@ TEST(KitComZeroBugRegressionMatrix, Scenario2_StopAndRestartFromStateISuspendedE
         return !rig.events.empty() && rig.events.back().second == BspEventKind::B;
     }));
     rig.mapper->t2s_pwm_on(16.67);  // 10A
-    ASSERT_TRUE(wait_until([&]() { return rig.mapper->t2s_relais_on(); }));
+    ASSERT_TRUE(wait_until([&]() { return rig.mapper->t2s_relay_on(); }));
     EXPECT_EQ(rig.sim.current_state(), ChargerState::E);
     EXPECT_EQ(rig.sim.current_setpoint_A(), 10);
 }
@@ -213,7 +213,7 @@ TEST(KitComZeroBugRegressionMatrix, Scenario3_SmartChargingModulationZeroAPauseZ
     rig.mapper->t2s_cp_state_x1();
     ASSERT_TRUE(wait_until([&]() { return rig.sim.current_state() == ChargerState::B; }));
     EXPECT_TRUE(rig.sim.cable_locked());
-    EXPECT_FALSE(rig.mapper->t2s_relais_on());
+    EXPECT_FALSE(rig.mapper->t2s_relay_on());
 
     // Resume at 12A
     rig.mapper->t2s_pwm_on(20.0);  // 12A

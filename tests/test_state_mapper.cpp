@@ -149,7 +149,7 @@ TEST(GreenupStateMapperTest, HotBootPreparingT2SAndRemoteStartFlow) {
     // State:C -> B, State:E -> C then PowerOn
     rec.clear_records();
     mapper.on_frame(parse_frame("State:E"));
-    EXPECT_TRUE(mapper.t2s_relais_on());
+    EXPECT_TRUE(mapper.t2s_relay_on());
     ASSERT_EQ(rec.events.size(), 2U);
     EXPECT_EQ(rec.events[0], std::make_pair(TargetSlot::BoardSupport, BspEventKind::C));
     EXPECT_EQ(rec.events[1], std::make_pair(TargetSlot::BoardSupport, BspEventKind::PowerOn));
@@ -161,11 +161,11 @@ TEST(GreenupStateMapperTest, HotBootPreparingT2SAndRemoteStartFlow) {
 
     // State:W ramp holds PowerOn until exit to State:B
     mapper.on_frame(parse_frame("State:W"));
-    EXPECT_TRUE(mapper.t2s_relais_on());
+    EXPECT_TRUE(mapper.t2s_relay_on());
     EXPECT_TRUE(rec.events.empty());
 
     mapper.on_frame(parse_frame("State:B"));
-    EXPECT_FALSE(mapper.t2s_relais_on());
+    EXPECT_FALSE(mapper.t2s_relay_on());
     ASSERT_EQ(rec.events.size(), 2U);
     EXPECT_EQ(rec.events[0], std::make_pair(TargetSlot::BoardSupport, BspEventKind::PowerOff));
     EXPECT_EQ(rec.events[1], std::make_pair(TargetSlot::BoardSupport, BspEventKind::B));
@@ -185,7 +185,7 @@ TEST(GreenupStateMapperTest, PauseVsUnlockFromStateIAndForcedUnlockFromE) {
     // 2. Vehicle suspends -> State:I -> PowerOff then B
     rec.clear_records();
     mapper.on_frame(parse_frame("State:I"));
-    EXPECT_FALSE(mapper.t2s_relais_on());
+    EXPECT_FALSE(mapper.t2s_relay_on());
     ASSERT_EQ(rec.events.size(), 2U);
     EXPECT_EQ(rec.events[0], std::make_pair(TargetSlot::BoardSupport, BspEventKind::PowerOff));
     EXPECT_EQ(rec.events[1], std::make_pair(TargetSlot::BoardSupport, BspEventKind::B));
@@ -228,12 +228,12 @@ TEST(GreenupStateMapperTest, T2sPreemptsActiveDomesticSocket) {
 
     // 2P+T enters State:G (charging)
     mapper.on_frame(parse_frame("State:G"));
-    EXPECT_TRUE(mapper.dom_relais_on());
+    EXPECT_TRUE(mapper.dom_relay_on());
 
     rec.clear_records();
     // User plugs Type 2S cable -> ATmega emits Preparing-T2S or State:B -> DOM immediately drops!
     mapper.on_frame(parse_frame("OCPPStatus:Preparing-T2S"));
-    EXPECT_FALSE(mapper.dom_relais_on());
+    EXPECT_FALSE(mapper.dom_relay_on());
     ASSERT_GE(rec.events.size(), 3U);
     EXPECT_EQ(rec.events[0], std::make_pair(TargetSlot::DomBoardSupport, BspEventKind::PowerOff));
     EXPECT_EQ(rec.events[1], std::make_pair(TargetSlot::DomBoardSupport, BspEventKind::A));
@@ -249,7 +249,7 @@ TEST(GreenupStateMapperTest, MapsAllFaultCodesRcdAndDisconnectAndClearsOnE0000) 
     rec.clear_records();
     mapper.on_frame(parse_frame("E:0015"));
     mapper.on_frame(parse_frame("State:S"));
-    EXPECT_FALSE(mapper.t2s_relais_on());
+    EXPECT_FALSE(mapper.t2s_relay_on());
     EXPECT_TRUE(rec.has_raised(TargetSlot::BoardSupport, "ac_rcd/DC"));
     EXPECT_TRUE(rec.has_raised(TargetSlot::BoardSupport, "ac_rcd/MREC2GroundFailure"));
     EXPECT_TRUE(rec.has_event(TargetSlot::BoardSupport, BspEventKind::F));
@@ -428,14 +428,14 @@ TEST(GreenupStateMapperTest, EndToEndPtyRemoteStartChargeStateIStopAndFaultRecov
 
     // 2. RemoteStart (EvseManager calls pwm_on(26.67%) = 16A)
     live_mapper.t2s_pwm_on(26.67);
-    ASSERT_TRUE(wait_until([&]() { return live_mapper.t2s_relais_on(); }));
+    ASSERT_TRUE(wait_until([&]() { return live_mapper.t2s_relay_on(); }));
     EXPECT_EQ(sim.current_state(), ChargerState::E);
     EXPECT_EQ(sim.current_setpoint_A(), 16);
     EXPECT_TRUE(sim.cable_locked());
 
     // 3. EV suspends (State:I) -> PowerOff + B
     sim.simulate_ev_suspend();
-    ASSERT_TRUE(wait_until([&]() { return !live_mapper.t2s_relais_on(); }));
+    ASSERT_TRUE(wait_until([&]() { return !live_mapper.t2s_relay_on(); }));
 
     // 4. Stop & unlock from State:I -> returns cleanly to State:A (unlocked)
     live_mapper.t2s_cp_state_x1();
@@ -512,15 +512,15 @@ TEST(GreenupStateMapperTest, DomesticSocketRemoteStartAndRemoteStopReleasesToSta
         return rec.has_event(TargetSlot::DomBoardSupport, BspEventKind::B);
     }));
 
-    // 2. RemoteStart on DOM -> dom_pwm_on(50%) -> State:F -> CAUOK -> State:G (dom_relais_on)
+    // 2. RemoteStart on DOM -> dom_pwm_on(50%) -> State:F -> CAUOK -> State:G (dom_relay_on)
     live_mapper.dom_pwm_on(50.0);
-    ASSERT_TRUE(wait_until([&]() { return live_mapper.dom_relais_on(); }));
+    ASSERT_TRUE(wait_until([&]() { return live_mapper.dom_relay_on(); }));
     EXPECT_EQ(sim.current_state(), ChargerState::G);
 
     // 3. RemoteStop on DOM (dom_cp_state_x1 without connector_lock) -> CAUNOK + RFIDA:3 -> State:A
     live_mapper.dom_cp_state_x1();
     ASSERT_TRUE(wait_until([&]() {
-        return sim.current_state() == ChargerState::A && !live_mapper.dom_relais_on();
+        return sim.current_state() == ChargerState::A && !live_mapper.dom_relay_on();
     }));
 
     ctrl->stop();

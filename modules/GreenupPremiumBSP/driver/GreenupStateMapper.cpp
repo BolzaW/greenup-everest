@@ -34,14 +34,14 @@ ChargerState GreenupStateMapper::current_state() const {
     return state_;
 }
 
-bool GreenupStateMapper::t2s_relais_on() const {
+bool GreenupStateMapper::t2s_relay_on() const {
     std::lock_guard<std::mutex> lock(mutex_);
-    return t2s_relais_on_;
+    return t2s_relay_on_;
 }
 
-bool GreenupStateMapper::dom_relais_on() const {
+bool GreenupStateMapper::dom_relay_on() const {
     std::lock_guard<std::mutex> lock(mutex_);
-    return dom_relais_on_;
+    return dom_relay_on_;
 }
 
 PpAmpacity GreenupStateMapper::map_pp_ampacity(int raw_pp) {
@@ -164,20 +164,20 @@ void GreenupStateMapper::flush_callbacks(const PendingCallbacks& cb) {
     }
 }
 
-void GreenupStateMapper::set_t2s_relais_locked(bool on, PendingCallbacks& cb) {
-    if (t2s_relais_on_ != on) {
-        t2s_relais_on_ = on;
+void GreenupStateMapper::set_t2s_relay_locked(bool on, PendingCallbacks& cb) {
+    if (t2s_relay_on_ != on) {
+        t2s_relay_on_ = on;
         cb.bsp_events.emplace_back(TargetSlot::BoardSupport, on ? BspEventKind::PowerOn : BspEventKind::PowerOff);
     }
 }
 
-void GreenupStateMapper::set_dom_relais_locked(bool on, PendingCallbacks& cb) {
+void GreenupStateMapper::set_dom_relay_locked(bool on, PendingCallbacks& cb) {
     if (dom_mode_ != DomSocketMode::Evse) {
-        dom_relais_on_ = on;
+        dom_relay_on_ = on;
         return;
     }
-    if (dom_relais_on_ != on) {
-        dom_relais_on_ = on;
+    if (dom_relay_on_ != on) {
+        dom_relay_on_ = on;
         cb.bsp_events.emplace_back(TargetSlot::DomBoardSupport, on ? BspEventKind::PowerOn : BspEventKind::PowerOff);
     }
 }
@@ -291,11 +291,11 @@ void GreenupStateMapper::on_disconnected(const std::string& reason) {
         dom_preparing_ = false;
         rfid_lp_sent_ = false;
 
-        set_t2s_relais_locked(false, cb);
+        set_t2s_relay_locked(false, cb);
         emit_t2s_cp_locked(BspEventKind::F, cb);
 
         if (dom_mode_ == DomSocketMode::Evse) {
-            set_dom_relais_locked(false, cb);
+            set_dom_relay_locked(false, cb);
             emit_dom_cp_locked(BspEventKind::F, cb);
         }
 
@@ -373,8 +373,8 @@ void GreenupStateMapper::handle_ocpp_status_locked(OcppStatusKind status, Pendin
         t2s_preparing_ = true;
         dom_preparing_ = false;
         // T2S preemption over 2P+T
-        if (dom_relais_on_ || (last_dom_cp_.has_value() && *last_dom_cp_ != BspEventKind::A)) {
-            set_dom_relais_locked(false, cb);
+        if (dom_relay_on_ || (last_dom_cp_.has_value() && *last_dom_cp_ != BspEventKind::A)) {
+            set_dom_relay_locked(false, cb);
             emit_dom_cp_locked(BspEventKind::A, cb);
         }
         if (state_ == ChargerState::A || state_ == ChargerState::F ||
@@ -399,10 +399,10 @@ void GreenupStateMapper::handle_ocpp_status_locked(OcppStatusKind status, Pendin
         t2s_remote_badge_pending_ = false;
         dom_remote_badge_pending_ = false;
         if (state_ == ChargerState::A) {
-            set_t2s_relais_locked(false, cb);
+            set_t2s_relay_locked(false, cb);
             emit_t2s_cp_locked(BspEventKind::A, cb);
             cb.pp_ampacity = PpAmpacity::None;
-            set_dom_relais_locked(false, cb);
+            set_dom_relay_locked(false, cb);
             emit_dom_cp_locked(BspEventKind::A, cb);
         }
         break;
@@ -439,11 +439,11 @@ void GreenupStateMapper::handle_state_transition_locked(ChargerState new_state, 
         driver_initiated_dom_stop_ = false;
         t2s_last_sent_amps_.reset();
 
-        set_t2s_relais_locked(false, cb);
+        set_t2s_relay_locked(false, cb);
         emit_t2s_cp_locked(BspEventKind::A, cb);
         cb.pp_ampacity = PpAmpacity::None;
 
-        set_dom_relais_locked(false, cb);
+        set_dom_relay_locked(false, cb);
         emit_dom_cp_locked(BspEventKind::A, cb);
 
         if (t2s_pending_disable_ && !t2s_enabled_) {
@@ -460,11 +460,11 @@ void GreenupStateMapper::handle_state_transition_locked(ChargerState new_state, 
         t2s_preparing_ = false;
         t2s_badge_armed_ = true;
         // Hardware preemption: T2S immediately pre-empts any DOM session
-        set_dom_relais_locked(false, cb);
+        set_dom_relay_locked(false, cb);
         emit_dom_cp_locked(BspEventKind::A, cb);
 
         // Emit PowerOff BEFORE CP B when dropping from energized state or State:W ramp
-        set_t2s_relais_locked(false, cb);
+        set_t2s_relay_locked(false, cb);
         emit_t2s_cp_locked(BspEventKind::B, cb);
 
         // Flush pending RemoteStart / cached PWM upon arriving in State:B
@@ -482,7 +482,7 @@ void GreenupStateMapper::handle_state_transition_locked(ChargerState new_state, 
 
     case ChargerState::C:
         t2s_badge_armed_ = true;
-        set_t2s_relais_locked(false, cb);
+        set_t2s_relay_locked(false, cb);
         emit_t2s_cp_locked(BspEventKind::B, cb);
         break;
 
@@ -490,13 +490,13 @@ void GreenupStateMapper::handle_state_transition_locked(ChargerState new_state, 
     case ChargerState::E:
         t2s_badge_armed_ = true;
         emit_t2s_cp_locked(BspEventKind::C, cb);
-        set_t2s_relais_locked(true, cb);
+        set_t2s_relay_locked(true, cb);
         break;
 
     case ChargerState::F:
-        set_t2s_relais_locked(false, cb);
+        set_t2s_relay_locked(false, cb);
         emit_t2s_cp_locked(BspEventKind::A, cb);
-        set_dom_relais_locked(false, cb);
+        set_dom_relay_locked(false, cb);
         emit_dom_cp_locked(BspEventKind::B, cb);
 
         if (dom_remote_badge_pending_ || (dom_enabled_ && dom_pwm_running_)) {
@@ -507,27 +507,27 @@ void GreenupStateMapper::handle_state_transition_locked(ChargerState new_state, 
 
     case ChargerState::G:
     case ChargerState::H:
-        set_t2s_relais_locked(false, cb);
+        set_t2s_relay_locked(false, cb);
         emit_t2s_cp_locked(BspEventKind::A, cb);
         emit_dom_cp_locked(BspEventKind::C, cb);
-        set_dom_relais_locked(true, cb);
+        set_dom_relay_locked(true, cb);
         break;
 
     case ChargerState::I:
     case ChargerState::J:
     case ChargerState::K:
-        set_t2s_relais_locked(false, cb);
+        set_t2s_relay_locked(false, cb);
         emit_t2s_cp_locked(BspEventKind::B, cb);
         break;
 
     case ChargerState::L:
-        set_t2s_relais_locked(false, cb);
+        set_t2s_relay_locked(false, cb);
         emit_t2s_cp_locked(BspEventKind::A, cb);
         cb.pp_ampacity = PpAmpacity::None;
         break;
 
     case ChargerState::M:
-        set_t2s_relais_locked(false, cb);
+        set_t2s_relay_locked(false, cb);
         emit_t2s_cp_locked(BspEventKind::B, cb);
         if (!driver_initiated_t2s_stop_ && prev != ChargerState::M) {
             cb.local_stops.push_back(TargetSlot::BoardSupport);
@@ -535,7 +535,7 @@ void GreenupStateMapper::handle_state_transition_locked(ChargerState new_state, 
         break;
 
     case ChargerState::N:
-        set_t2s_relais_locked(false, cb);
+        set_t2s_relay_locked(false, cb);
         emit_t2s_cp_locked(BspEventKind::D, cb);
         raise_error_locked(TargetSlot::BoardSupport,
                            "evse_board_support/VentilationNotAvailable",
@@ -545,7 +545,7 @@ void GreenupStateMapper::handle_state_transition_locked(ChargerState new_state, 
 
     case ChargerState::O:
     case ChargerState::P:
-        set_dom_relais_locked(false, cb);
+        set_dom_relay_locked(false, cb);
         emit_dom_cp_locked(BspEventKind::B, cb);
         if (new_state == ChargerState::P && !driver_initiated_dom_stop_ && prev != ChargerState::P) {
             cb.local_stops.push_back(TargetSlot::DomBoardSupport);
@@ -553,9 +553,9 @@ void GreenupStateMapper::handle_state_transition_locked(ChargerState new_state, 
         break;
 
     case ChargerState::Q:
-        set_t2s_relais_locked(false, cb);
+        set_t2s_relay_locked(false, cb);
         emit_t2s_cp_locked(BspEventKind::E, cb);
-        set_dom_relais_locked(false, cb);
+        set_dom_relay_locked(false, cb);
         emit_dom_cp_locked(BspEventKind::E, cb);
         raise_error_locked(TargetSlot::BoardSupport,
                            "evse_board_support/VendorWarning",
@@ -565,9 +565,9 @@ void GreenupStateMapper::handle_state_transition_locked(ChargerState new_state, 
 
     case ChargerState::R:
     case ChargerState::T:
-        set_t2s_relais_locked(false, cb);
+        set_t2s_relay_locked(false, cb);
         emit_t2s_cp_locked(BspEventKind::E, cb);
-        set_dom_relais_locked(false, cb);
+        set_dom_relay_locked(false, cb);
         emit_dom_cp_locked(BspEventKind::E, cb);
         if (active_error_code_ == 0) {
             cb.commands.emplace_back(std::string(cmd::kErrorQuery), false);
@@ -577,9 +577,9 @@ void GreenupStateMapper::handle_state_transition_locked(ChargerState new_state, 
     case ChargerState::S:
     case ChargerState::U:
     case ChargerState::V:
-        set_t2s_relais_locked(false, cb);
+        set_t2s_relay_locked(false, cb);
         emit_t2s_cp_locked(BspEventKind::F, cb);
-        set_dom_relais_locked(false, cb);
+        set_dom_relay_locked(false, cb);
         emit_dom_cp_locked(BspEventKind::F, cb);
         if (active_error_code_ == 0) {
             cb.commands.emplace_back(std::string(cmd::kErrorQuery), false);
@@ -591,16 +591,16 @@ void GreenupStateMapper::handle_state_transition_locked(ChargerState new_state, 
         break;
 
     case ChargerState::X:
-        set_t2s_relais_locked(false, cb);
+        set_t2s_relay_locked(false, cb);
         emit_t2s_cp_locked(BspEventKind::F, cb);
-        set_dom_relais_locked(false, cb);
+        set_dom_relay_locked(false, cb);
         emit_dom_cp_locked(BspEventKind::F, cb);
         break;
 
     case ChargerState::Y:
-        set_t2s_relais_locked(false, cb);
+        set_t2s_relay_locked(false, cb);
         emit_t2s_cp_locked(BspEventKind::F, cb);
-        set_dom_relais_locked(false, cb);
+        set_dom_relay_locked(false, cb);
         emit_dom_cp_locked(BspEventKind::F, cb);
         raise_error_locked(TargetSlot::BoardSupport,
                            "evse_board_support/PermanentFault",
@@ -609,9 +609,9 @@ void GreenupStateMapper::handle_state_transition_locked(ChargerState new_state, 
         break;
 
     case ChargerState::Z:
-        set_t2s_relais_locked(false, cb);
+        set_t2s_relay_locked(false, cb);
         emit_t2s_cp_locked(BspEventKind::F, cb);
-        set_dom_relais_locked(false, cb);
+        set_dom_relay_locked(false, cb);
         emit_dom_cp_locked(BspEventKind::F, cb);
         raise_error_locked(TargetSlot::BoardSupport,
                            "evse_board_support/VendorError",

@@ -22,7 +22,7 @@ jobs:
           sudo apt-get install -y \
             build-essential cmake ninja-build pkg-config git python3-venv python3-yaml \
             libboost-all-dev libgpiod-dev libssl-dev libsqlite3-dev \
-            libcurl4-openssl-dev mosquitto
+            libcurl4-openssl-dev libsystemd-dev libcap-dev mosquitto
 
       - name: Checkout latest everest-core main
         uses: actions/checkout@v4
@@ -44,6 +44,8 @@ jobs:
             everest-core/build/dist
             everest-core/build/venv
             everest-core/build/_deps/everest-cmake-src
+            everest-core/build/_deps/nlohmann_json_schema_validator-src/src
+            everest-core/build/lib/everest/framework/generated
           key: everest-core-ubuntu24-${{ steps.ev_sha.outputs.sha }}
 
       - name: Build & install everest-core (if cache miss)

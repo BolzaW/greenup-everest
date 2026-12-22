@@ -176,7 +176,16 @@ Cross-compiling natively on `x86_64` with `aarch64-linux-gnu-g++` and `ccache` i
 
 ---
 
-## How to Deploy on the 059056 Communication Kit (64-bit)
+## How to Deploy
+
+> [!WARNING]
+> **Back up your original SD card first:** Before modifying anything, make a full raw disk image backup of the original microSD card containing Legrand's factory software stack. Without a backup, it will be impossible to reinstall or restore the original Legrand software later.
+
+### 0. Prepare the SD Card
+
+Depending on its manufacturing generation, the official **Legrand 059056 communication kit** is a **Raspberry Pi Model 3B or 3B+**.
+
+Flash a new microSD card with a clean **Raspberry Pi OS** image with **SSH access enabled** — preferably **Raspberry Pi OS 64-bit Lite (Debian 13 Trixie)**, which is the version tested and validated in HIL (other Raspberry Pi OS releases are also supported as long as you compile against their matching sysroot).
 
 ### 1. Package & Transfer the Build
 ```bash
@@ -239,6 +248,9 @@ ls -l /dev/ttyUSB*
 ```
 
 For unattended 24/7 operation, wrap the same command in a `systemd` unit running after `mosquitto.service` and `network-online.target`.
+
+> [!NOTE]
+> **Using your own Raspberry Pi instead of the 059056 kit:** Because the official 059056 communication kit is a standard Raspberry Pi, you can substitute the official hardware with any off-the-shelf Raspberry Pi (such as a **Raspberry Pi Zero 2 W**, Pi 4, or any other model) using a bit of custom power/USB wiring (which is outside the scope of this project).
 
 ---
 

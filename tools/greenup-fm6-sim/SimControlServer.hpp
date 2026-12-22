@@ -16,8 +16,7 @@ namespace greenup::sim {
 /// Unix domain socket JSON-line server for controlling simulated ATmega2560 boards & RFID reader from tests.
 class SimControlServer {
 public:
-    SimControlServer(std::string socket_path,
-                     std::vector<std::shared_ptr<BoardWorker>> boards,
+    SimControlServer(std::string socket_path, std::vector<std::shared_ptr<BoardWorker>> boards,
                      std::shared_ptr<RfidUsbEmulator> rfid = nullptr);
     ~SimControlServer();
 
@@ -43,4 +42,4 @@ private:
     std::thread thread_;
 };
 
-}  // namespace greenup::sim
+} // namespace greenup::sim

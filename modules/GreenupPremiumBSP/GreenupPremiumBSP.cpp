@@ -16,15 +16,24 @@ namespace {
 types::board_support_common::Event to_everest_bsp_event(greenup::BspEventKind ev) {
     using Ev = types::board_support_common::Event;
     switch (ev) {
-    case greenup::BspEventKind::A: return Ev::A;
-    case greenup::BspEventKind::B: return Ev::B;
-    case greenup::BspEventKind::C: return Ev::C;
-    case greenup::BspEventKind::D: return Ev::D;
-    case greenup::BspEventKind::E: return Ev::E;
-    case greenup::BspEventKind::F: return Ev::F;
-    case greenup::BspEventKind::PowerOn: return Ev::PowerOn;
-    case greenup::BspEventKind::PowerOff: return Ev::PowerOff;
-    case greenup::BspEventKind::Disconnected: return Ev::Disconnected;
+    case greenup::BspEventKind::A:
+        return Ev::A;
+    case greenup::BspEventKind::B:
+        return Ev::B;
+    case greenup::BspEventKind::C:
+        return Ev::C;
+    case greenup::BspEventKind::D:
+        return Ev::D;
+    case greenup::BspEventKind::E:
+        return Ev::E;
+    case greenup::BspEventKind::F:
+        return Ev::F;
+    case greenup::BspEventKind::PowerOn:
+        return Ev::PowerOn;
+    case greenup::BspEventKind::PowerOff:
+        return Ev::PowerOff;
+    case greenup::BspEventKind::Disconnected:
+        return Ev::Disconnected;
     }
     return Ev::F;
 }
@@ -32,10 +41,14 @@ types::board_support_common::Event to_everest_bsp_event(greenup::BspEventKind ev
 types::board_support_common::Ampacity to_everest_ampacity(greenup::PpAmpacity pp) {
     using Amp = types::board_support_common::Ampacity;
     switch (pp) {
-    case greenup::PpAmpacity::A_13: return Amp::A_13;
-    case greenup::PpAmpacity::A_20: return Amp::A_20;
-    case greenup::PpAmpacity::A_32: return Amp::A_32;
-    case greenup::PpAmpacity::A_63_3ph_70_1ph: return Amp::A_63_3ph_70_1ph;
+    case greenup::PpAmpacity::A_13:
+        return Amp::A_13;
+    case greenup::PpAmpacity::A_20:
+        return Amp::A_20;
+    case greenup::PpAmpacity::A_32:
+        return Amp::A_32;
+    case greenup::PpAmpacity::A_63_3ph_70_1ph:
+        return Amp::A_63_3ph_70_1ph;
     case greenup::PpAmpacity::None:
     default:
         return Amp::None;
@@ -69,10 +82,8 @@ std::string current_utc_rfc3339() {
     struct tm utc_tm {};
     ::gmtime_r(&t, &utc_tm);
     char buf[96];
-    std::snprintf(buf, sizeof(buf), "%04d-%02d-%02dT%02d:%02d:%02d.%03dZ",
-                  utc_tm.tm_year + 1900, utc_tm.tm_mon + 1, utc_tm.tm_mday,
-                  utc_tm.tm_hour, utc_tm.tm_min, utc_tm.tm_sec,
-                  static_cast<int>(ms.count()));
+    std::snprintf(buf, sizeof(buf), "%04d-%02d-%02dT%02d:%02d:%02d.%03dZ", utc_tm.tm_year + 1900, utc_tm.tm_mon + 1,
+                  utc_tm.tm_mday, utc_tm.tm_hour, utc_tm.tm_min, utc_tm.tm_sec, static_cast<int>(ms.count()));
     return std::string(buf);
 }
 
@@ -135,7 +146,7 @@ types::powermeter::Powermeter to_everest_powermeter(const greenup::MeterSnapshot
     return pm;
 }
 
-}  // namespace
+} // namespace
 
 greenup::GreenupStateMapper& GreenupPremiumBSP::state_mapper() {
     return *mapper_;
@@ -145,21 +156,11 @@ void GreenupPremiumBSP::init() {
     dom_mode_ = greenup::parse_dom_socket_mode(config.dom_socket_mode);
 
     greenup::StateMapperActions actions{};
-    actions.emit_bsp_event = [this](greenup::TargetSlot slot, greenup::BspEventKind ev) {
-        handle_bsp_event(slot, ev);
-    };
-    actions.emit_pp_ampacity = [this](greenup::PpAmpacity pp) {
-        handle_pp_ampacity(pp);
-    };
-    actions.emit_local_stop_request = [this](greenup::TargetSlot slot) {
-        handle_local_stop(slot);
-    };
-    actions.raise_error = [this](const greenup::ErrorDescriptor& err) {
-        handle_raise_error(err);
-    };
-    actions.clear_error = [this](const greenup::ErrorDescriptor& err) {
-        handle_clear_error(err);
-    };
+    actions.emit_bsp_event = [this](greenup::TargetSlot slot, greenup::BspEventKind ev) { handle_bsp_event(slot, ev); };
+    actions.emit_pp_ampacity = [this](greenup::PpAmpacity pp) { handle_pp_ampacity(pp); };
+    actions.emit_local_stop_request = [this](greenup::TargetSlot slot) { handle_local_stop(slot); };
+    actions.raise_error = [this](const greenup::ErrorDescriptor& err) { handle_raise_error(err); };
+    actions.clear_error = [this](const greenup::ErrorDescriptor& err) { handle_clear_error(err); };
     actions.send_command = [this](std::string command, bool coalesce_current) {
         if (controller_) {
             controller_->enqueue_command(std::move(command), coalesce_current);
@@ -200,10 +201,8 @@ void GreenupPremiumBSP::init() {
     ctrl_cbs.on_frame = [this](const greenup::ParsedFrame& frame) {
         mapper_->on_frame(frame);
         energy_integrator_->on_frame(frame);
-        if (frame.type == greenup::FrameType::CurrentMeasurement ||
-            frame.type == greenup::FrameType::MidEnergy ||
-            frame.type == greenup::FrameType::MidPower ||
-            frame.type == greenup::FrameType::DlmCurrentMeasurement ||
+        if (frame.type == greenup::FrameType::CurrentMeasurement || frame.type == greenup::FrameType::MidEnergy ||
+            frame.type == greenup::FrameType::MidPower || frame.type == greenup::FrameType::DlmCurrentMeasurement ||
             frame.type == greenup::FrameType::State) {
             publish_powermeter_snapshots();
         }
@@ -253,50 +252,46 @@ void GreenupPremiumBSP::subscribe_auth_status() {
         return;
     }
 
-    r_auth[0]->subscribe_token_validation_status(
-        [this](const types::authorization::TokenValidationStatusMessage& msg) {
-            if (!mapper_) {
-                return;
+    r_auth[0]->subscribe_token_validation_status([this](const types::authorization::TokenValidationStatusMessage& msg) {
+        if (!mapper_) {
+            return;
+        }
+        const std::string& uid = msg.token.id_token.value;
+        bool target_is_this_charger = true;
+        if (msg.token.connectors.has_value() && !msg.token.connectors->empty() && info.mapping.has_value()) {
+            const int base_evse = info.mapping->evse;
+            const auto& conns = *msg.token.connectors;
+            target_is_this_charger = std::find(conns.begin(), conns.end(), base_evse) != conns.end() ||
+                                     (dom_mode_ == greenup::DomSocketMode::Evse &&
+                                      std::find(conns.begin(), conns.end(), base_evse + 1) != conns.end());
+        }
+        using Status = types::authorization::TokenValidationStatus;
+        switch (msg.status) {
+        case Status::Processing:
+            mapper_->on_auth_processing(uid);
+            break;
+        case Status::Accepted:
+            mapper_->on_auth_accepted(uid, target_is_this_charger);
+            break;
+        case Status::Rejected:
+            mapper_->on_auth_rejected(uid);
+            break;
+        case Status::TimedOut:
+        case Status::Withdrawn:
+            mapper_->on_auth_cancelled();
+            break;
+        case Status::UsedToStart:
+            if (target_is_this_charger) {
+                mapper_->on_auth_used_to_start(uid);
             }
-            const std::string& uid = msg.token.id_token.value;
-            bool target_is_this_charger = true;
-            if (msg.token.connectors.has_value() && !msg.token.connectors->empty() &&
-                info.mapping.has_value()) {
-                const int base_evse = info.mapping->evse;
-                const auto& conns = *msg.token.connectors;
-                target_is_this_charger =
-                    std::find(conns.begin(), conns.end(), base_evse) != conns.end() ||
-                    (dom_mode_ == greenup::DomSocketMode::Evse &&
-                     std::find(conns.begin(), conns.end(), base_evse + 1) != conns.end());
-            }
-            using Status = types::authorization::TokenValidationStatus;
-            switch (msg.status) {
-            case Status::Processing:
-                mapper_->on_auth_processing(uid);
-                break;
-            case Status::Accepted:
-                mapper_->on_auth_accepted(uid, target_is_this_charger);
-                break;
-            case Status::Rejected:
-                mapper_->on_auth_rejected(uid);
-                break;
-            case Status::TimedOut:
-            case Status::Withdrawn:
-                mapper_->on_auth_cancelled();
-                break;
-            case Status::UsedToStart:
-                if (target_is_this_charger) {
-                    mapper_->on_auth_used_to_start(uid);
-                }
-                break;
-            case Status::UsedToStop:
-                // EvseManager stops only the targeted connector via cp_state_X1() + unlock();
-                // never broadcast-stop here to avoid interrupting the other side on dual-point stations.
-                break;
-            case Status::UsedToReauthorize:
-                break;
-            }
-        });
+            break;
+        case Status::UsedToStop:
+        case Status::UsedToReauthorize:
+            // EvseManager stops only the targeted connector via cp_state_X1() + unlock();
+            // never broadcast-stop here to avoid interrupting the other side on dual-point stations.
+            break;
+        }
+    });
 }
 
 void GreenupPremiumBSP::publish_capabilities_for_identity(const greenup::ChargerIdentity& id) {
@@ -343,8 +338,7 @@ void GreenupPremiumBSP::handle_bsp_event(greenup::TargetSlot slot, greenup::BspE
 
     if (slot == greenup::TargetSlot::BoardSupport && p_board_support) {
         p_board_support->publish_event(msg);
-    } else if (slot == greenup::TargetSlot::DomBoardSupport &&
-               dom_mode_ == greenup::DomSocketMode::Evse &&
+    } else if (slot == greenup::TargetSlot::DomBoardSupport && dom_mode_ == greenup::DomSocketMode::Evse &&
                p_dom_board_support) {
         p_dom_board_support->publish_event(msg);
     }
@@ -364,8 +358,7 @@ void GreenupPremiumBSP::handle_local_stop(greenup::TargetSlot slot) {
 
     if (slot == greenup::TargetSlot::BoardSupport && p_board_support) {
         p_board_support->publish_request_stop_transaction(req);
-    } else if (slot == greenup::TargetSlot::DomBoardSupport &&
-               dom_mode_ == greenup::DomSocketMode::Evse &&
+    } else if (slot == greenup::TargetSlot::DomBoardSupport && dom_mode_ == greenup::DomSocketMode::Evse &&
                p_dom_board_support) {
         p_dom_board_support->publish_request_stop_transaction(req);
     }

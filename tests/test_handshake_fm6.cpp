@@ -31,8 +31,7 @@ ControllerConfig make_fast_config(const std::string& port) {
     return cfg;
 }
 
-template <typename Predicate>
-bool wait_until(Predicate&& pred, int timeout_ms = 2000) {
+template <typename Predicate> bool wait_until(Predicate&& pred, int timeout_ms = 2000) {
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
     while (std::chrono::steady_clock::now() < deadline) {
         if (pred()) {
@@ -45,10 +44,10 @@ bool wait_until(Predicate&& pred, int timeout_ms = 2000) {
 
 TEST(GreenupHandshakeFm6Test, FullHandshakeSwitchesToFm6AndNeverSendsForbiddenCommands) {
     SimulatorConfig sim_cfg{};
-    sim_cfg.fm = 1;           // Legacy FM:1 -> must switch to FM:6
-    sim_cfg.ccel = 16;        // Legacy EEPROM limit -> must unlock to CCEl:32
-    sim_cfg.bt_enabled = true;  // Bluetooth ON -> must send BTNOK
-    sim_cfg.reference = "059049";  // 3P 32A 2-point with 2P+T
+    sim_cfg.fm = 1;               // Legacy FM:1 -> must switch to FM:6
+    sim_cfg.ccel = 16;            // Legacy EEPROM limit -> must unlock to CCEl:32
+    sim_cfg.bt_enabled = true;    // Bluetooth ON -> must send BTNOK
+    sim_cfg.reference = "059049"; // 3P 32A 2-point with 2P+T
     sim_cfg.side = 49;
     sim_cfg.ccs = 32;
 
@@ -67,7 +66,7 @@ TEST(GreenupHandshakeFm6Test, FullHandshakeSwitchesToFm6AndNeverSendsForbiddenCo
     };
 
     auto cfg = make_fast_config(sim.slave_path());
-    cfg.min_current_A = 8;  // Must be raised to 13A because Reference 059049 is 3-phase!
+    cfg.min_current_A = 8; // Must be raised to 13A because Reference 059049 is 3-phase!
 
     GreenupController ctrl(cfg, cbs);
     ctrl.start();
@@ -94,9 +93,7 @@ TEST(GreenupHandshakeFm6Test, FullHandshakeSwitchesToFm6AndNeverSendsForbiddenCo
     }
 
     const auto cmds = sim.received_commands();
-    auto has_cmd = [&](const std::string& target) {
-        return std::find(cmds.begin(), cmds.end(), target) != cmds.end();
-    };
+    auto has_cmd = [&](const std::string& target) { return std::find(cmds.begin(), cmds.end(), target) != cmds.end(); };
 
     // Mandatory Pro FM:6 invariants
     EXPECT_TRUE(has_cmd("FM:6"));
@@ -363,18 +360,15 @@ TEST(GreenupHandshakeFm6Test, ProSessionPauseStopFromStateIAndLogHygiene) {
     sim.emit_telemetry_burst();
     ASSERT_TRUE(wait_until([&]() {
         std::lock_guard<std::mutex> lock(mtx);
-        return std::any_of(frames.begin(), frames.end(), [](const ParsedFrame& f) {
-            return f.type == FrameType::MidEnergy;
-        });
+        return std::any_of(frames.begin(), frames.end(),
+                           [](const ParsedFrame& f) { return f.type == FrameType::MidEnergy; });
     }));
 
     {
         std::lock_guard<std::mutex> lock(mtx);
         for (const auto& [lvl, msg] : logs) {
-            if (msg.find("CCI:") != std::string::npos ||
-                msg.find("Ener:") != std::string::npos ||
-                msg.find("Volt:") != std::string::npos ||
-                msg.find("MP:") != std::string::npos) {
+            if (msg.find("CCI:") != std::string::npos || msg.find("Ener:") != std::string::npos ||
+                msg.find("Volt:") != std::string::npos || msg.find("MP:") != std::string::npos) {
                 EXPECT_LE(static_cast<int>(lvl), static_cast<int>(LogLevel::Debug))
                     << "High-frequency telemetry logged above DEBUG: " << msg;
             }
@@ -484,8 +478,7 @@ TEST(GreenupHandshakeFm6Test, KeepaliveTimeoutAndMidSessionBootloaderEscRecover)
                 for (ssize_t i = 0; i < n; ++i) {
                     const char ch = buf[i];
                     raw_buf.push_back(ch);
-                    if (raw_buf.size() >= 7 &&
-                        static_cast<uint8_t>(raw_buf[raw_buf.size() - 7]) == 27 &&
+                    if (raw_buf.size() >= 7 && static_cast<uint8_t>(raw_buf[raw_buf.size() - 7]) == 27 &&
                         static_cast<uint8_t>(raw_buf[raw_buf.size() - 1]) == 4) {
                         const char* ack = "boot_exit\r\n";
                         (void)::write(master_fd, ack, std::strlen(ack));
@@ -499,25 +492,44 @@ TEST(GreenupHandshakeFm6Test, KeepaliveTimeoutAndMidSessionBootloaderEscRecover)
                                 const std::string f = s + "\r\n";
                                 (void)::write(master_fd, f.data(), f.size());
                             };
-                            if (rx_buf == "RaspberryPiModeOK") reply("Side:49");
-                            else if (rx_buf == "SoftwareVersion?") reply("SoftwareVersion:V01.19.02");
-                            else if (rx_buf == "HardwareVersion?") reply("HardwareVersion:V02.01.00");
-                            else if (rx_buf == "Reference?") reply("Reference:058001");
-                            else if (rx_buf == "SerialNumber?") reply("SerialNumber:SN0001");
-                            else if (rx_buf == "FM?") reply("FM:6");
-                            else if (rx_buf == "BT?") reply("BT:0");
-                            else if (rx_buf == "CCEl?") reply("CCEl:32");
-                            else if (rx_buf == "ModbusEMA?") reply("ModbusEMA:0");
-                            else if (rx_buf == "ModbusDLMA?") reply("ModbusDLMA:0");
-                            else if (rx_buf == "RFIDE?") reply("RFIDE:1");
-                            else if (rx_buf == "RFIDUM?") reply("RFIDUM:1");
-                            else if (rx_buf == "T2COK") reply("T2C:1");
-                            else if (rx_buf == "2PCNOK") reply("2PC:0");
-                            else if (rx_buf == "E?") reply("E:0000");
-                            else if (rx_buf == "State?") reply("State:A");
-                            else if (rx_buf == "PP?") reply("PP:0");
-                            else if (rx_buf == "CP?") reply("CP:12");
-                            else if (rx_buf == "DOM?") reply("DOM:0");
+                            if (rx_buf == "RaspberryPiModeOK")
+                                reply("Side:49");
+                            else if (rx_buf == "SoftwareVersion?")
+                                reply("SoftwareVersion:V01.19.02");
+                            else if (rx_buf == "HardwareVersion?")
+                                reply("HardwareVersion:V02.01.00");
+                            else if (rx_buf == "Reference?")
+                                reply("Reference:058001");
+                            else if (rx_buf == "SerialNumber?")
+                                reply("SerialNumber:SN0001");
+                            else if (rx_buf == "FM?")
+                                reply("FM:6");
+                            else if (rx_buf == "BT?")
+                                reply("BT:0");
+                            else if (rx_buf == "CCEl?")
+                                reply("CCEl:32");
+                            else if (rx_buf == "ModbusEMA?")
+                                reply("ModbusEMA:0");
+                            else if (rx_buf == "ModbusDLMA?")
+                                reply("ModbusDLMA:0");
+                            else if (rx_buf == "RFIDE?")
+                                reply("RFIDE:1");
+                            else if (rx_buf == "RFIDUM?")
+                                reply("RFIDUM:1");
+                            else if (rx_buf == "T2COK")
+                                reply("T2C:1");
+                            else if (rx_buf == "2PCNOK")
+                                reply("2PC:0");
+                            else if (rx_buf == "E?")
+                                reply("E:0000");
+                            else if (rx_buf == "State?")
+                                reply("State:A");
+                            else if (rx_buf == "PP?")
+                                reply("PP:0");
+                            else if (rx_buf == "CP?")
+                                reply("CP:12");
+                            else if (rx_buf == "DOM?")
+                                reply("DOM:0");
                             else if (rx_buf == "ping") {
                                 ++saw_ping;
                                 if (!suppress_pong.load()) {
@@ -545,17 +557,15 @@ TEST(GreenupHandshakeFm6Test, KeepaliveTimeoutAndMidSessionBootloaderEscRecover)
     cfg.max_missed_pongs = 1;
     cfg.reconnect_delay_ms = 40;
 
-    GreenupController ctrl(
-        cfg,
-        {
-            [&](const ChargerIdentity&) { ++connects; },
-            [&](const std::string&) { ++disconnects; },
-            nullptr,
-            [&](LogLevel, const std::string& msg) {
-                std::lock_guard<std::mutex> lk(log_mtx);
-                logs.push_back(msg);
-            },
-        });
+    GreenupController ctrl(cfg, {
+                                    [&](const ChargerIdentity&) { ++connects; },
+                                    [&](const std::string&) { ++disconnects; },
+                                    nullptr,
+                                    [&](LogLevel, const std::string& msg) {
+                                        std::lock_guard<std::mutex> lk(log_mtx);
+                                        logs.push_back(msg);
+                                    },
+                                });
     ctrl.start();
 
     ASSERT_TRUE(wait_until([&]() { return connects.load() == 1 && saw_ping.load() >= 1; }, 3000));
@@ -586,5 +596,5 @@ TEST(GreenupHandshakeFm6Test, KeepaliveTimeoutAndMidSessionBootloaderEscRecover)
     }));
 }
 
-}  // namespace
-}  // namespace greenup::test
+} // namespace
+} // namespace greenup::test

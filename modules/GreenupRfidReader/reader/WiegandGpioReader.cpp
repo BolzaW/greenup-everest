@@ -21,13 +21,14 @@ std::string normalize_gpio_chip_path(const std::string& gpio_chip) {
 }
 #endif
 
-}  // namespace
+} // namespace
 
-WiegandGpioReader::WiegandGpioReader(WiegandGpioConfig config, UidCallback on_uid, StatusCallback on_status)
-    : config_(std::move(config)),
-      on_uid_(std::move(on_uid)),
-      on_status_(std::move(on_status)),
-      debouncer_(config_.debounce_ms) {}
+WiegandGpioReader::WiegandGpioReader(WiegandGpioConfig config, UidCallback on_uid, StatusCallback on_status) :
+    config_(std::move(config)),
+    on_uid_(std::move(on_uid)),
+    on_status_(std::move(on_status)),
+    debouncer_(config_.debounce_ms) {
+}
 
 WiegandGpioReader::~WiegandGpioReader() {
     stop();
@@ -101,10 +102,14 @@ void WiegandGpioReader::run_loop() {
     gpiod_request_config* req_cfg = ::gpiod_request_config_new();
     gpiod_edge_event_buffer* event_buf = ::gpiod_edge_event_buffer_new(64);
     if (!settings || !line_cfg || !req_cfg || !event_buf) {
-        if (event_buf) ::gpiod_edge_event_buffer_free(event_buf);
-        if (req_cfg) ::gpiod_request_config_free(req_cfg);
-        if (line_cfg) ::gpiod_line_config_free(line_cfg);
-        if (settings) ::gpiod_line_settings_free(settings);
+        if (event_buf)
+            ::gpiod_edge_event_buffer_free(event_buf);
+        if (req_cfg)
+            ::gpiod_request_config_free(req_cfg);
+        if (line_cfg)
+            ::gpiod_line_config_free(line_cfg);
+        if (settings)
+            ::gpiod_line_settings_free(settings);
         ::gpiod_chip_close(chip);
         if (on_status_) {
             on_status_(true, "Failed to allocate libgpiod v2 structures for Wiegand-34 reader");
@@ -148,19 +153,16 @@ void WiegandGpioReader::run_loop() {
 
     active_.store(true);
     if (on_status_) {
-        on_status_(false,
-                   "Wiegand-34 GPIO reader active on " + chip_path +
-                   " (D0=GPIO" + std::to_string(config_.d0_gpio) +
-                   ", D1=GPIO" + std::to_string(config_.d1_gpio) + ")");
+        on_status_(false, "Wiegand-34 GPIO reader active on " + chip_path + " (D0=GPIO" +
+                              std::to_string(config_.d0_gpio) + ", D1=GPIO" + std::to_string(config_.d1_gpio) + ")");
     }
 
     uint64_t raw_bits = 0;
     int bit_count = 0;
 
     while (!stop_requested_.load()) {
-        const int64_t timeout_ns = (bit_count > 0)
-            ? static_cast<int64_t>(config_.frame_timeout_ms) * 1000000LL
-            : 200000000LL;
+        const int64_t timeout_ns =
+            (bit_count > 0) ? static_cast<int64_t>(config_.frame_timeout_ms) * 1000000LL : 200000000LL;
 
         const int ret = ::gpiod_line_request_wait_edge_events(request, timeout_ns);
         if (ret < 0) {
@@ -237,10 +239,8 @@ void WiegandGpioReader::run_loop() {
 
     active_.store(true);
     if (on_status_) {
-        on_status_(false,
-                   "Wiegand-34 GPIO reader active on " + config_.gpio_chip +
-                   " (D0=GPIO" + std::to_string(config_.d0_gpio) +
-                   ", D1=GPIO" + std::to_string(config_.d1_gpio) + ")");
+        on_status_(false, "Wiegand-34 GPIO reader active on " + config_.gpio_chip + " (D0=GPIO" +
+                              std::to_string(config_.d0_gpio) + ", D1=GPIO" + std::to_string(config_.d1_gpio) + ")");
     }
 
     uint64_t raw_bits = 0;
@@ -253,7 +253,7 @@ void WiegandGpioReader::run_loop() {
             ts.tv_nsec = static_cast<long>(config_.frame_timeout_ms) * 1000000L;
         } else {
             ts.tv_sec = 0;
-            ts.tv_nsec = 200000000L;  // 200 ms idle poll slice
+            ts.tv_nsec = 200000000L; // 200 ms idle poll slice
         }
 
         gpiod_line_bulk event_bulk{};
@@ -303,4 +303,4 @@ void WiegandGpioReader::run_loop() {
 #endif
 }
 
-}  // namespace greenup::rfid
+} // namespace greenup::rfid

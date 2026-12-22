@@ -70,8 +70,7 @@ struct RecordedActions {
     }
 
     bool has_command(const std::string& cmd) const {
-        return std::any_of(commands.begin(), commands.end(),
-                           [&](const auto& pair) { return pair.first == cmd; });
+        return std::any_of(commands.begin(), commands.end(), [&](const auto& pair) { return pair.first == cmd; });
     }
 
     bool has_raised(TargetSlot slot, const std::string& type) const {
@@ -124,7 +123,7 @@ TEST(GreenupStateMapperTest, HotBootPreparingT2SAndRemoteStartFlow) {
     rec.clear_records();
 
     // EvseManager starts via RemoteStart while ATmega is in State:A Preparing-T2S
-    mapper.t2s_pwm_on(26.67);  // 16A
+    mapper.t2s_pwm_on(26.67); // 16A
     ASSERT_EQ(rec.commands.size(), 3U);
     EXPECT_EQ(rec.commands[0].first, "RFIDIdLP:REMOTE");
     EXPECT_EQ(rec.commands[1].first, "RFIDA:1");
@@ -143,7 +142,7 @@ TEST(GreenupStateMapperTest, HotBootPreparingT2SAndRemoteStartFlow) {
     mapper.on_frame(parse_frame("State:B"));
     ASSERT_EQ(rec.commands.size(), 2U);
     EXPECT_EQ(rec.commands[0].first, "CC:16");
-    EXPECT_TRUE(rec.commands[0].second);  // coalesce enabled
+    EXPECT_TRUE(rec.commands[0].second); // coalesce enabled
     EXPECT_EQ(rec.commands[1].first, "CAUOK");
 
     // State:C -> B, State:E -> C then PowerOn
@@ -349,8 +348,7 @@ TEST(GreenupStateMapperTest, TranslatesAuthValidationFeedbackToAtmegaLedCommands
     EXPECT_EQ(rec.commands[0].first, "RFIDA:2");
 }
 
-template <typename Predicate>
-bool wait_until(Predicate&& pred, int timeout_ms = 2500) {
+template <typename Predicate> bool wait_until(Predicate&& pred, int timeout_ms = 2500) {
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
     while (std::chrono::steady_clock::now() < deadline) {
         if (pred()) {
@@ -406,12 +404,8 @@ TEST(GreenupStateMapperTest, EndToEndPtyRemoteStartChargeStateIStopAndFaultRecov
         live_mapper.on_connected(id);
         connected.store(true);
     };
-    cbs.on_disconnected = [&](const std::string& reason) {
-        live_mapper.on_disconnected(reason);
-    };
-    cbs.on_frame = [&](const ParsedFrame& f) {
-        live_mapper.on_frame(f);
-    };
+    cbs.on_disconnected = [&](const std::string& reason) { live_mapper.on_disconnected(reason); };
+    cbs.on_frame = [&](const ParsedFrame& f) { live_mapper.on_frame(f); };
 
     ctrl = std::make_unique<GreenupController>(cfg, cbs);
     ctrl->start();
@@ -440,9 +434,7 @@ TEST(GreenupStateMapperTest, EndToEndPtyRemoteStartChargeStateIStopAndFaultRecov
     // 4. Stop & unlock from State:I -> returns cleanly to State:A (unlocked)
     live_mapper.t2s_cp_state_x1();
     live_mapper.t2s_unlock();
-    ASSERT_TRUE(wait_until([&]() {
-        return sim.current_state() == ChargerState::A && !sim.cable_locked();
-    }));
+    ASSERT_TRUE(wait_until([&]() { return sim.current_state() == ChargerState::A && !sim.cable_locked(); }));
 
     // 5. RCD 6 mA DC fault -> State:S + E:0015 -> ac_rcd/DC raised -> cleared on E:0000
     sim.simulate_fault(ChargerState::S, 15);
@@ -497,9 +489,7 @@ TEST(GreenupStateMapperTest, DomesticSocketRemoteStartAndRemoteStopReleasesToSta
         live_mapper.on_connected(id);
         connected.store(true);
     };
-    cbs.on_frame = [&](const ParsedFrame& f) {
-        live_mapper.on_frame(f);
-    };
+    cbs.on_frame = [&](const ParsedFrame& f) { live_mapper.on_frame(f); };
 
     ctrl = std::make_unique<GreenupController>(cfg, cbs);
     ctrl->start();
@@ -519,9 +509,7 @@ TEST(GreenupStateMapperTest, DomesticSocketRemoteStartAndRemoteStopReleasesToSta
 
     // 3. RemoteStop on DOM (dom_cp_state_x1 without connector_lock) -> CAUNOK + RFIDA:3 -> State:A
     live_mapper.dom_cp_state_x1();
-    ASSERT_TRUE(wait_until([&]() {
-        return sim.current_state() == ChargerState::A && !live_mapper.dom_relay_on();
-    }));
+    ASSERT_TRUE(wait_until([&]() { return sim.current_state() == ChargerState::A && !live_mapper.dom_relay_on(); }));
 
     ctrl->stop();
     sim.stop();
@@ -580,7 +568,7 @@ TEST(GreenupStateMapperTest, CoversRemainingStatesPpAmpacityAndEnableControl) {
     EXPECT_TRUE(rec.has_command("T2CNOK"));
 
     // Re-enabling T2S with cached PWM duty replays T2COK + CC + CAUOK
-    mapper.t2s_pwm_on(50.0);  // 30A cached while disabled
+    mapper.t2s_pwm_on(50.0); // 30A cached while disabled
     rec.clear_records();
     mapper.t2s_enable(true);
     EXPECT_TRUE(rec.has_command("T2COK"));
@@ -640,7 +628,7 @@ TEST(GreenupStateMapperTest, ReEmitsCachedBspStateOnEnableForHotBootAndReEnable)
     t2s_hot.initial_pp_ampacity = 32;
     t2s_hot.synthesized_ocpp_status = OcppStatusKind::PreparingT2S;
     mapper.on_connected(t2s_hot);
-    EXPECT_FALSE(rec.has_command("PP?"));  // Already known from handshake
+    EXPECT_FALSE(rec.has_command("PP?")); // Already known from handshake
 
     // Simulate EvseManager having dropped pre-enable events, then calling enable(true)
     rec.clear_records();
@@ -670,5 +658,5 @@ TEST(GreenupStateMapperTest, ReEmitsCachedBspStateOnEnableForHotBootAndReEnable)
     EXPECT_TRUE(rec.has_event(TargetSlot::DomBoardSupport, BspEventKind::B));
 }
 
-}  // namespace
-}  // namespace greenup::test
+} // namespace
+} // namespace greenup::test

@@ -15,10 +15,10 @@ namespace greenup {
 
 /// Target EVerest interface slot for events and error notifications.
 enum class TargetSlot : uint8_t {
-    BoardSupport = 0,     ///< `board_support` (Type 2S)
-    DomBoardSupport = 1,  ///< `dom_board_support` (2P+T Schuko)
-    ConnectorLock = 2,    ///< `connector_lock` (T2S motorized lock)
-    Powermeter = 3,       ///< `powermeter` (CommunicationFault)
+    BoardSupport = 0,    ///< `board_support` (Type 2S)
+    DomBoardSupport = 1, ///< `dom_board_support` (2P+T Schuko)
+    ConnectorLock = 2,   ///< `connector_lock` (T2S motorized lock)
+    Powermeter = 3,      ///< `powermeter` (CommunicationFault)
 };
 
 /// Logical BSP event emitted toward EVerest (`board_support` or `dom_board_support`).
@@ -46,7 +46,7 @@ enum class PpAmpacity : uint8_t {
 /// Concrete error descriptor raised or cleared on a specific EVerest slot.
 struct ErrorDescriptor {
     TargetSlot slot{TargetSlot::BoardSupport};
-    std::string error_type;  ///< e.g. "evse_board_support/MREC17EVSEContactorFault" or "ac_rcd/DC"
+    std::string error_type; ///< e.g. "evse_board_support/MREC17EVSEContactorFault" or "ac_rcd/DC"
     std::string message;
 };
 
@@ -175,4 +175,4 @@ private:
     bool driver_initiated_dom_stop_{false};
 };
 
-}  // namespace greenup
+} // namespace greenup

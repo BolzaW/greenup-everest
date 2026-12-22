@@ -4,7 +4,8 @@
 
 namespace greenup::sim {
 
-RfidUsbEmulator::RfidUsbEmulator(std::string symlink_path) : pty_(std::move(symlink_path)) {}
+RfidUsbEmulator::RfidUsbEmulator(std::string symlink_path) : pty_(std::move(symlink_path)) {
+}
 
 bool RfidUsbEmulator::start() {
     return pty_.attach();
@@ -21,4 +22,4 @@ bool RfidUsbEmulator::swipe_badge(const std::string& uid) {
     return pty_.write_line(uid);
 }
 
-}  // namespace greenup::sim
+} // namespace greenup::sim

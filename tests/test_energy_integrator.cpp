@@ -126,5 +126,5 @@ TEST(GreenupEnergyIntegratorTest, GridDlmMeterRoutesToGridPowermeterSlot) {
     EXPECT_NEAR(grid.frequency_hz, 49.98, 1e-4);
 }
 
-}  // namespace
-}  // namespace greenup::test
+} // namespace
+} // namespace greenup::test

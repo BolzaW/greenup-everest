@@ -6,15 +6,10 @@
 
 namespace greenup::sim {
 
-BoardWorker::BoardWorker(BoardConfig config, std::string symlink_path)
-    : engine_(std::move(config)), pty_(std::move(symlink_path)) {
-    engine_.set_callbacks(
-        [this](const std::string& line) {
-            pty_.write_line(line);
-        },
-        [this](const uint8_t* data, size_t len) {
-            pty_.write_raw(data, len);
-        });
+BoardWorker::BoardWorker(BoardConfig config, std::string symlink_path) :
+    engine_(std::move(config)), pty_(std::move(symlink_path)) {
+    engine_.set_callbacks([this](const std::string& line) { pty_.write_line(line); },
+                          [this](const uint8_t* data, size_t len) { pty_.write_raw(data, len); });
 }
 
 BoardWorker::~BoardWorker() {
@@ -72,4 +67,4 @@ void BoardWorker::run_loop() {
     }
 }
 
-}  // namespace greenup::sim
+} // namespace greenup::sim

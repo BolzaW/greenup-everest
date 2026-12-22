@@ -173,7 +173,7 @@ TEST(Fm6SimulatorEngineTest, CurrentSetpointTwoDigitFormattingAndFloors) {
 
 TEST(Fm6SimulatorEngineTest, AntiSequestrationT2sLifecyclePauseAndPreemption) {
     greenup::sim::BoardConfig cfg;
-    cfg.reference = "058011";  // 058011 has T2S + DOM 2P+T
+    cfg.reference = "058011"; // 058011 has T2S + DOM 2P+T
     cfg.dom_enabled = true;
     cfg.modbus_ema = true;
     cfg.modbus_dlma = true;
@@ -360,13 +360,11 @@ TEST(Fm6SimulatorIntegrationTest, DualBoardSwappedSidesBootloaderControlServerAn
     greenup::rfid::UsbAcmConfig rfid_cfg;
     rfid_cfg.serial_port = rfid_port;
     rfid_cfg.reconnect_delay_ms = 100;
-    greenup::rfid::UsbAcmRfidReader reader(
-        rfid_cfg,
-        [&](const std::string& uid) {
-            std::lock_guard<std::mutex> lk(uid_mtx);
-            received_uid = uid;
-            uid_cv.notify_all();
-        });
+    greenup::rfid::UsbAcmRfidReader reader(rfid_cfg, [&](const std::string& uid) {
+        std::lock_guard<std::mutex> lk(uid_mtx);
+        received_uid = uid;
+        uid_cv.notify_all();
+    });
     reader.start();
 
     // Start GreenupController targeting Side:49 (Right) with auto:<tmp_dir> discovery
@@ -383,19 +381,17 @@ TEST(Fm6SimulatorIntegrationTest, DualBoardSwappedSidesBootloaderControlServerAn
     ctrl_cfg.bootloader_wait_ms = 50;
     ctrl_cfg.reconnect_delay_ms = 100;
 
-    greenup::GreenupController controller(
-        ctrl_cfg,
-        {
-            [&](const greenup::ChargerIdentity& id) {
-                std::lock_guard<std::mutex> lk(ctrl_mtx);
-                ident = id;
-                connected = true;
-                ctrl_cv.notify_all();
-            },
-            nullptr,
-            nullptr,
-            nullptr,
-        });
+    greenup::GreenupController controller(ctrl_cfg, {
+                                                        [&](const greenup::ChargerIdentity& id) {
+                                                            std::lock_guard<std::mutex> lk(ctrl_mtx);
+                                                            ident = id;
+                                                            connected = true;
+                                                            ctrl_cv.notify_all();
+                                                        },
+                                                        nullptr,
+                                                        nullptr,
+                                                        nullptr,
+                                                    });
     controller.start();
 
     {
@@ -431,4 +427,4 @@ TEST(Fm6SimulatorIntegrationTest, DualBoardSwappedSidesBootloaderControlServerAn
     std::filesystem::remove_all(tmp_dir);
 }
 
-}  // namespace
+} // namespace

@@ -15,8 +15,12 @@ public:
 
     bool start();
     void stop();
-    bool is_attached() const { return pty_.is_attached(); }
-    std::string device_path() const { return pty_.device_path(); }
+    bool is_attached() const {
+        return pty_.is_attached();
+    }
+    std::string device_path() const {
+        return pty_.device_path();
+    }
 
     /// Emits a badge UID line (`<UID>\r\n`) on the virtual USB CDC port.
     bool swipe_badge(const std::string& uid);
@@ -25,4 +29,4 @@ private:
     PtyDevice pty_;
 };
 
-}  // namespace greenup::sim
+} // namespace greenup::sim

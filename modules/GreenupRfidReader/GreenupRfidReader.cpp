@@ -20,9 +20,7 @@ void GreenupRfidReader::ready() {
         return;
     }
 
-    auto on_uid = [this](const std::string& uid) {
-        publish_rfid_uid(uid);
-    };
+    auto on_uid = [this](const std::string& uid) { publish_rfid_uid(uid); };
     auto on_status = [](bool is_error, const std::string& msg) {
         if (is_error) {
             EVLOG_warning << msg;
@@ -64,8 +62,8 @@ void GreenupRfidReader::ready() {
             EVLOG_info << "Auto-detected GPIO chip '" << config.gpio_chip << "' for Legrand V01 Wiegand-34 RFID reader";
             start_wiegand();
         } else {
-            EVLOG_info << "No physical RFID reader detected (" << config.serial_port
-                       << " / " << config.gpio_chip << ") — running cleanly without RFID hardware";
+            EVLOG_info << "No physical RFID reader detected (" << config.serial_port << " / " << config.gpio_chip
+                       << ") — running cleanly without RFID hardware";
         }
     }
 }

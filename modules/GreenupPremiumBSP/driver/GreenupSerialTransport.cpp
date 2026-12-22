@@ -21,17 +21,24 @@ constexpr size_t kMaxRxBufferBytes = 4096;
 
 speed_t baud_to_speed_t(int baud_rate) {
     switch (baud_rate) {
-    case 9600: return B9600;
-    case 19200: return B19200;
-    case 38400: return B38400;
-    case 57600: return B57600;
-    case 115200: return B115200;
-    case 230400: return B230400;
-    default: return B115200;
+    case 9600:
+        return B9600;
+    case 19200:
+        return B19200;
+    case 38400:
+        return B38400;
+    case 57600:
+        return B57600;
+    case 115200:
+        return B115200;
+    case 230400:
+        return B230400;
+    default:
+        return B115200;
     }
 }
 
-}  // namespace
+} // namespace
 
 GreenupSerialTransport::~GreenupSerialTransport() {
     close();
@@ -114,8 +121,8 @@ bool GreenupSerialTransport::write_raw(const uint8_t* data, size_t size) {
             if (now >= deadline) {
                 return false;
             }
-            const int remaining_ms = static_cast<int>(
-                std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count());
+            const int remaining_ms =
+                static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count());
             struct pollfd pfd {};
             pfd.fd = fd_;
             pfd.events = POLLOUT;
@@ -195,8 +202,8 @@ ReadStatus GreenupSerialTransport::read_line(std::string& out_line, int timeout_
 
     while (true) {
         const auto now = std::chrono::steady_clock::now();
-        const int remaining_ms = static_cast<int>(
-            std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count());
+        const int remaining_ms =
+            static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count());
         if (remaining_ms <= 0 && timeout_ms > 0) {
             return ReadStatus::Timeout;
         }
@@ -290,4 +297,4 @@ std::vector<std::string> GreenupSerialTransport::discover_serial_candidates(cons
     return candidates;
 }
 
-}  // namespace greenup
+} // namespace greenup

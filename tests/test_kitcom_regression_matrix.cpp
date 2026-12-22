@@ -18,8 +18,7 @@
 namespace greenup::test {
 namespace {
 
-template <typename Predicate>
-bool wait_until(Predicate&& pred, int timeout_ms = 2500) {
+template <typename Predicate> bool wait_until(Predicate&& pred, int timeout_ms = 2500) {
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
     while (std::chrono::steady_clock::now() < deadline) {
         if (pred()) {
@@ -44,8 +43,8 @@ struct SilRig {
     std::atomic<int> connect_count{0};
     std::atomic<int> disconnect_count{0};
 
-    explicit SilRig(SimulatorConfig sim_cfg = {}, DomSocketMode dom_mode = DomSocketMode::Disabled)
-        : sim(std::move(sim_cfg)) {
+    explicit SilRig(SimulatorConfig sim_cfg = {}, DomSocketMode dom_mode = DomSocketMode::Disabled) :
+        sim(std::move(sim_cfg)) {
         EXPECT_TRUE(sim.start());
 
         EnergyIntegratorConfig ecfg{};
@@ -117,7 +116,7 @@ TEST(KitComZeroBugRegressionMatrix, Scenario1_NoPhysicalRfidAndRemoteStart) {
     EXPECT_FALSE(rfid::UsbAcmRfidReader::probe_device("/dev/nonexistent_greenup_ttyACM99"));
 
     SimulatorConfig sim_cfg{};
-    sim_cfg.reference = "058001";  // 1P 32A mono, no domestic socket
+    sim_cfg.reference = "058001"; // 1P 32A mono, no domestic socket
     sim_cfg.side = 49;
     SilRig rig(sim_cfg);
 
@@ -161,16 +160,13 @@ TEST(KitComZeroBugRegressionMatrix, Scenario2_StopAndRestartFromStateISuspendedE
     ASSERT_TRUE(wait_until([&]() { return rig.mapper->t2s_relay_on(); }));
 
     rig.sim.simulate_ev_suspend();
-    ASSERT_TRUE(wait_until([&]() {
-        return rig.sim.current_state() == ChargerState::I && !rig.mapper->t2s_relay_on();
-    }));
+    ASSERT_TRUE(
+        wait_until([&]() { return rig.sim.current_state() == ChargerState::I && !rig.mapper->t2s_relay_on(); }));
 
     // End transaction from State:I -> CAUNOK + RFIDA:3 -> cleanly back to State:A unlocked
     rig.mapper->t2s_cp_state_x1();
     rig.mapper->t2s_unlock();
-    ASSERT_TRUE(wait_until([&]() {
-        return rig.sim.current_state() == ChargerState::A && !rig.sim.cable_locked();
-    }));
+    ASSERT_TRUE(wait_until([&]() { return rig.sim.current_state() == ChargerState::A && !rig.sim.cable_locked(); }));
 
     // Session 2 (cable still plugged -> Preparing-T2S -> new RemoteStart at 10A)
     rig.sim.simulate_t2s_plug_in(32);
@@ -178,7 +174,7 @@ TEST(KitComZeroBugRegressionMatrix, Scenario2_StopAndRestartFromStateISuspendedE
         std::lock_guard<std::mutex> lock(rig.mtx);
         return !rig.events.empty() && rig.events.back().second == BspEventKind::B;
     }));
-    rig.mapper->t2s_pwm_on(16.67);  // 10A
+    rig.mapper->t2s_pwm_on(16.67); // 10A
     ASSERT_TRUE(wait_until([&]() { return rig.mapper->t2s_relay_on(); }));
     EXPECT_EQ(rig.sim.current_state(), ChargerState::E);
     EXPECT_EQ(rig.sim.current_setpoint_A(), 10);
@@ -200,11 +196,11 @@ TEST(KitComZeroBugRegressionMatrix, Scenario3_SmartChargingModulationZeroAPauseZ
     }));
 
     // Start at 32A -> step down to 8A (strict 2-digit CC:08!)
-    rig.mapper->t2s_pwm_on(53.33);  // 32A
+    rig.mapper->t2s_pwm_on(53.33); // 32A
     ASSERT_TRUE(wait_until([&]() { return rig.sim.current_state() == ChargerState::E; }));
     EXPECT_EQ(rig.sim.current_setpoint_A(), 32);
 
-    rig.mapper->t2s_pwm_on(13.33);  // 8A
+    rig.mapper->t2s_pwm_on(13.33); // 8A
     ASSERT_TRUE(wait_until([&]() { return rig.sim.current_setpoint_A() == 8; }));
     const auto cmds = rig.sim.received_commands();
     EXPECT_NE(std::find(cmds.begin(), cmds.end(), "CC:08"), cmds.end());
@@ -216,7 +212,7 @@ TEST(KitComZeroBugRegressionMatrix, Scenario3_SmartChargingModulationZeroAPauseZ
     EXPECT_FALSE(rig.mapper->t2s_relay_on());
 
     // Resume at 12A
-    rig.mapper->t2s_pwm_on(20.0);  // 12A
+    rig.mapper->t2s_pwm_on(20.0); // 12A
     ASSERT_TRUE(wait_until([&]() { return rig.sim.current_state() == ChargerState::E; }));
     EXPECT_EQ(rig.sim.current_setpoint_A(), 12);
 
@@ -255,18 +251,14 @@ TEST(KitComZeroBugRegressionMatrix, Scenario5_LinkDropAndRebootResilienceNoDeadl
     rig.sim.simulate_reboot();
 
     // Wait for disconnect + CommunicationFault raised + automatic reconnect + CommunicationFault cleared
-    ASSERT_TRUE(wait_until([&]() {
-        return rig.disconnect_count.load() >= 1 && rig.connect_count.load() >= 2;
-    }, 3000));
+    ASSERT_TRUE(wait_until([&]() { return rig.disconnect_count.load() >= 1 && rig.connect_count.load() >= 2; }, 3000));
 
     {
         std::lock_guard<std::mutex> lock(rig.mtx);
-        EXPECT_TRUE(std::any_of(rig.raised_errors.begin(), rig.raised_errors.end(), [](const auto& e) {
-            return e.error_type == "evse_board_support/CommunicationFault";
-        }));
-        EXPECT_TRUE(std::any_of(rig.cleared_errors.begin(), rig.cleared_errors.end(), [](const auto& e) {
-            return e.error_type == "evse_board_support/CommunicationFault";
-        }));
+        EXPECT_TRUE(std::any_of(rig.raised_errors.begin(), rig.raised_errors.end(),
+                                [](const auto& e) { return e.error_type == "evse_board_support/CommunicationFault"; }));
+        EXPECT_TRUE(std::any_of(rig.cleared_errors.begin(), rig.cleared_errors.end(),
+                                [](const auto& e) { return e.error_type == "evse_board_support/CommunicationFault"; }));
     }
 
     // Verify TX queue is completely responsive after reconnect
@@ -275,5 +267,5 @@ TEST(KitComZeroBugRegressionMatrix, Scenario5_LinkDropAndRebootResilienceNoDeadl
     EXPECT_EQ(pong->type, FrameType::Pong);
 }
 
-}  // namespace
-}  // namespace greenup::test
+} // namespace
+} // namespace greenup::test

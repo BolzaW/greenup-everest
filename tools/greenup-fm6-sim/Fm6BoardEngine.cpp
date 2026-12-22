@@ -37,22 +37,22 @@ bool is_dom_active_charge(ChargerState st) {
     return st == ChargerState::G || st == ChargerState::H;
 }
 
-}  // namespace
+} // namespace
 
-Fm6BoardEngine::Fm6BoardEngine(BoardConfig config)
-    : config_(std::move(config)),
-      in_bootloader_(config_.start_in_bootloader),
-      fm_eeprom_(config_.initial_fm),
-      ccel_(config_.ccel),
-      bt_enabled_(config_.bt_enabled),
-      modbus_ema_(config_.modbus_ema),
-      modbus_dlma_(config_.modbus_dlma),
-      fm_(config_.initial_fm),
-      ocppcto_ms_(config_.ocppcto_ms),
-      t2c_enabled_(config_.t2c_enabled),
-      dom_enabled_(config_.dom_enabled),
-      ccs_(std::clamp(config_.ccs, 16, 32)),
-      car_limit_a_(config_.car_limit_a) {
+Fm6BoardEngine::Fm6BoardEngine(BoardConfig config) :
+    config_(std::move(config)),
+    in_bootloader_(config_.start_in_bootloader),
+    fm_eeprom_(config_.initial_fm),
+    ccel_(config_.ccel),
+    bt_enabled_(config_.bt_enabled),
+    modbus_ema_(config_.modbus_ema),
+    modbus_dlma_(config_.modbus_dlma),
+    fm_(config_.initial_fm),
+    ocppcto_ms_(config_.ocppcto_ms),
+    t2c_enabled_(config_.t2c_enabled),
+    dom_enabled_(config_.dom_enabled),
+    ccs_(std::clamp(config_.ccs, 16, 32)),
+    car_limit_a_(config_.car_limit_a) {
     topo_ = decode_product_reference(config_.reference);
     const auto now = std::chrono::steady_clock::now();
     last_physics_ts_ = now;
@@ -143,8 +143,7 @@ void Fm6BoardEngine::feed_bytes(const uint8_t* data, size_t len) {
             bool matched = false;
             if (bootloader_buf_.size() >= kBootloaderExitSequence.size()) {
                 for (size_t i = 0; i + kBootloaderExitSequence.size() <= bootloader_buf_.size(); ++i) {
-                    if (std::memcmp(bootloader_buf_.data() + i,
-                                    kBootloaderExitSequence.data(),
+                    if (std::memcmp(bootloader_buf_.data() + i, kBootloaderExitSequence.data(),
                                     kBootloaderExitSequence.size()) == 0) {
                         matched = true;
                         break;
@@ -468,9 +467,8 @@ void Fm6BoardEngine::process_command(const std::string& cmd_line) {
                 return;
             }
         }
-        if (state_ == ChargerState::B || state_ == ChargerState::C ||
-            state_ == ChargerState::D || state_ == ChargerState::E ||
-            state_ == ChargerState::I || state_ == ChargerState::J ||
+        if (state_ == ChargerState::B || state_ == ChargerState::C || state_ == ChargerState::D ||
+            state_ == ChargerState::E || state_ == ChargerState::I || state_ == ChargerState::J ||
             state_ == ChargerState::K) {
             if (fault_flags_.lock_jam) {
                 trigger_fault_locked(ChargerState::R, 2);
@@ -586,8 +584,8 @@ void Fm6BoardEngine::handle_query_locked(const std::string& q) {
             status = "SuspendedEVSE";
         } else if (state_ == ChargerState::C || state_ == ChargerState::I) {
             status = "SuspendedEV";
-        } else if (state_ == ChargerState::D || state_ == ChargerState::G ||
-                   state_ == ChargerState::E || state_ == ChargerState::H) {
+        } else if (state_ == ChargerState::D || state_ == ChargerState::G || state_ == ChargerState::E ||
+                   state_ == ChargerState::H) {
             status = "Charging";
         } else if (state_ == ChargerState::Y) {
             status = "Unavailable";
@@ -737,8 +735,7 @@ void Fm6BoardEngine::step_fsm_locked(std::chrono::steady_clock::time_point now) 
 
     // Handle active transient State:W completion if ramp finished or CP left 6V
     if (state_ == ChargerState::W) {
-        const auto elapsed_ms =
-            std::chrono::duration_cast<std::chrono::milliseconds>(now - ramp_start_).count();
+        const auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(now - ramp_start_).count();
         if (cp_voltage_ != 6 || elapsed_ms >= config_.ramp_w_ms) {
             complete_state_w_locked(now);
         } else {
@@ -753,8 +750,7 @@ void Fm6BoardEngine::step_fsm_locked(std::chrono::steady_clock::time_point now) 
         switch (state_) {
         case ChargerState::A: {
             if (rfid_enabled_ && badge_pending_ && rfid_usage_mode_) {
-                const auto elapsed =
-                    std::chrono::duration_cast<std::chrono::milliseconds>(now - badge_time_).count();
+                const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - badge_time_).count();
                 if (elapsed >= ocppcto_ms_) {
                     reset_badge_locked();
                     rfida_ = 2;
@@ -1122,11 +1118,13 @@ void Fm6BoardEngine::emit_telemetry_locked() {
     // Matches `current_monitor.cpp:377-392` and `periodic_tasks.cpp:451-518`
     if (is_t2s_active_charge(state_) || is_dom_active_charge(state_)) {
         if (!cph_logged_) {
-            emit_line_locked(std::string("CPh:") + (topo_.three_phase && is_t2s_active_charge(state_) ? "Tri" : "Mono"));
+            emit_line_locked(std::string("CPh:") +
+                             (topo_.three_phase && is_t2s_active_charge(state_) ? "Tri" : "Mono"));
             cph_logged_ = true;
         }
         if (topo_.three_phase) {
-            emit_line_locked("CCI:" + format_float2(cci_[0]) + ";" + format_float2(cci_[1]) + ";" + format_float2(cci_[2]));
+            emit_line_locked("CCI:" + format_float2(cci_[0]) + ";" + format_float2(cci_[1]) + ";" +
+                             format_float2(cci_[2]));
         } else {
             emit_line_locked("CCI:" + format_float2(cci_[0]));
         }
@@ -1137,15 +1135,15 @@ void Fm6BoardEngine::emit_telemetry_locked() {
         if (topo_.three_phase) {
             const double v = config_.nominal_voltage_v;
             const double u = v * 1.73205;
-            emit_line_locked("Volt:" + format_float2(v) + ";" + format_float2(v) + ";" + format_float2(v) +
-                             ";" + format_float2(u) + ";" + format_float2(u) + ";" + format_float2(u));
+            emit_line_locked("Volt:" + format_float2(v) + ";" + format_float2(v) + ";" + format_float2(v) + ";" +
+                             format_float2(u) + ";" + format_float2(u) + ";" + format_float2(u));
         } else {
             emit_line_locked("Volt:" + format_float2(config_.nominal_voltage_v));
         }
 
         if (modbus_dlma_) {
-            emit_line_locked("DLMCI:" + format_float2(dlmci_[0]) + ";" +
-                             format_float2(dlmci_[1]) + ";" + format_float2(dlmci_[2]));
+            emit_line_locked("DLMCI:" + format_float2(dlmci_[0]) + ";" + format_float2(dlmci_[1]) + ";" +
+                             format_float2(dlmci_[2]));
         }
 
         emit_line_locked("Ener:" + format_float2(energy_wh_) + ";0.00;" + format_float2(energy_varh_) + ";0.00");
@@ -1154,9 +1152,8 @@ void Fm6BoardEngine::emit_telemetry_locked() {
             const double p1 = (modbus_dlma_ ? dlmci_[0] : cci_[0]) * config_.nominal_voltage_v;
             const double p2 = (modbus_dlma_ ? dlmci_[1] : cci_[1]) * config_.nominal_voltage_v;
             const double p3 = (modbus_dlma_ ? dlmci_[2] : cci_[2]) * config_.nominal_voltage_v;
-            emit_line_locked("MP:" + format_float2(p1) + ";0.00;" + format_float2(p1) + ";" +
-                             format_float2(p2) + ";0.00;" + format_float2(p2) + ";" +
-                             format_float2(p3) + ";0.00;" + format_float2(p3));
+            emit_line_locked("MP:" + format_float2(p1) + ";0.00;" + format_float2(p1) + ";" + format_float2(p2) +
+                             ";0.00;" + format_float2(p2) + ";" + format_float2(p3) + ";0.00;" + format_float2(p3));
         } else {
             const double p1 = (modbus_dlma_ ? dlmci_[0] : cci_[0]) * config_.nominal_voltage_v;
             emit_line_locked("MP:" + format_float2(p1) + ";0.00;" + format_float2(p1));
@@ -1305,9 +1302,8 @@ void Fm6BoardEngine::clear_fault() {
         pp_ampacity_ = 0;
     }
     emit_line_locked("E:0000");
-    if (state_ == ChargerState::R || state_ == ChargerState::S ||
-        state_ == ChargerState::T || state_ == ChargerState::U ||
-        state_ == ChargerState::V) {
+    if (state_ == ChargerState::R || state_ == ChargerState::S || state_ == ChargerState::T ||
+        state_ == ChargerState::U || state_ == ChargerState::V) {
         enter_state_a_locked(std::chrono::steady_clock::now());
     }
 }
@@ -1384,4 +1380,4 @@ BoardSnapshot Fm6BoardEngine::snapshot() const {
     return s;
 }
 
-}  // namespace greenup::sim
+} // namespace greenup::sim

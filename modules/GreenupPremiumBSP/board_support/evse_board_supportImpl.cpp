@@ -62,8 +62,8 @@ void evse_board_supportImpl::handle_allow_power_on(types::evse_board_support::Po
 }
 
 void evse_board_supportImpl::handle_ac_switch_three_phases_while_charging(bool& value) {
-    EVLOG_warning << "board_support: ignoring ac_switch_three_phases_while_charging("
-                  << (value ? "true" : "false") << ") — not supported by Legrand hardware";
+    EVLOG_warning << "board_support: ignoring ac_switch_three_phases_while_charging(" << (value ? "true" : "false")
+                  << ") — not supported by Legrand hardware";
 }
 
 void evse_board_supportImpl::handle_ac_set_overcurrent_limit_A(double& /*value*/) {

@@ -15,11 +15,11 @@ namespace greenup::sim {
 
 /// Fault injection flags simulating ATmega2560 hardware fault checks.
 struct FaultInjectionFlags {
-    bool lock_jam{false};              ///< Causes `E:0001` on lock() or `E:0002` on unlock()
-    bool contactor_weld{false};        ///< Causes `E:0007` + `State:S` on contactorOpenChecked(1)
-    bool contactor_close_fail{false};  ///< Causes `E:0008` + `State:R` on contactorCloseChecked(1)
-    bool rcd_selftest_fail{false};     ///< Causes `E:0015` + `State:S` on faultSelftestStopInput()
-    bool diode_fault{false};           ///< Causes `E:0009` + `State:R` in `State:C`
+    bool lock_jam{false};             ///< Causes `E:0001` on lock() or `E:0002` on unlock()
+    bool contactor_weld{false};       ///< Causes `E:0007` + `State:S` on contactorOpenChecked(1)
+    bool contactor_close_fail{false}; ///< Causes `E:0008` + `State:R` on contactorCloseChecked(1)
+    bool rcd_selftest_fail{false};    ///< Causes `E:0015` + `State:S` on faultSelftestStopInput()
+    bool diode_fault{false};          ///< Causes `E:0009` + `State:R` in `State:C`
 };
 
 /// Configuration for `Fm6BoardEngine`.
@@ -28,10 +28,10 @@ struct BoardConfig {
     std::string software_version{"V01.19.02"};
     std::string hardware_version{"V02.01.00"};
     std::string serial_number{"123456"};
-    int side{49};                      ///< 49 = Right, 48 = Left
-    int ccs{32};                       ///< DIP switch max current (16, 20, 25, 32)
-    int ccel{32};                      ///< EEPROM calendar/limit current
-    int initial_fm{6};                 ///< Initial functioning mode (1, 2, 4, 5, 6)
+    int side{49};      ///< 49 = Right, 48 = Left
+    int ccs{32};       ///< DIP switch max current (16, 20, 25, 32)
+    int ccel{32};      ///< EEPROM calendar/limit current
+    int initial_fm{6}; ///< Initial functioning mode (1, 2, 4, 5, 6)
     bool bt_enabled{false};
     bool modbus_ema{false};
     bool modbus_dlma{false};
@@ -39,10 +39,10 @@ struct BoardConfig {
     bool dom_enabled{false};
     bool start_in_bootloader{false};
     double nominal_voltage_v{230.0};
-    double car_limit_a{32.0};          ///< Simulated EV onboard charger max draw per phase
-    double grid_base_load_a[3]{8.5, 4.0, 3.2};  ///< Background building load for DLMCI when modbus_dlma=1
+    double car_limit_a{32.0};                  ///< Simulated EV onboard charger max draw per phase
+    double grid_base_load_a[3]{8.5, 4.0, 3.2}; ///< Background building load for DLMCI when modbus_dlma=1
     int ocppcto_ms{30000};
-    int ramp_w_ms{50};                 ///< State:W ramp duration (50 ms fast mode, 6100 ms real FW)
+    int ramp_w_ms{50}; ///< State:W ramp duration (50 ms fast mode, 6100 ms real FW)
 };
 
 /// Snapshot of the simulated ATmega2560 state for REPL dashboard and automated E2E assertions.
@@ -117,10 +117,10 @@ public:
 
     // Physical environment / user actions
     void plug_t2s(int pp_ampacity = 32);
-    void ev_request_charge();   ///< CP -> 6V (S2 closed)
-    void ev_suspend_charge();   ///< CP -> 9V (S2 opened while plugged)
-    void ev_request_ventilation();  ///< CP -> 3V (State:N)
-    void unplug_t2s();          ///< CP -> 12V, PP -> 0
+    void ev_request_charge();      ///< CP -> 6V (S2 closed)
+    void ev_suspend_charge();      ///< CP -> 9V (S2 opened while plugged)
+    void ev_request_ventilation(); ///< CP -> 3V (State:N)
+    void unplug_t2s();             ///< CP -> 12V, PP -> 0
     void plug_dom();
     void unplug_dom();
     void set_car_limit_a(double amps);
@@ -234,4 +234,4 @@ private:
     std::vector<std::string> tx_frames_;
 };
 
-}  // namespace greenup::sim
+} // namespace greenup::sim

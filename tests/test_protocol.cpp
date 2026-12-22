@@ -174,5 +174,5 @@ TEST(GreenupProtocolTest, SanitizesRfidUidsAndFormatsCommands) {
     EXPECT_EQ(format_modbus_dlma(false), "ModbusDLMA:0");
 }
 
-}  // namespace
-}  // namespace greenup
+} // namespace
+} // namespace greenup

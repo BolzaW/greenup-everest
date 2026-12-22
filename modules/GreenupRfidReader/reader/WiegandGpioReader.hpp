@@ -18,7 +18,7 @@ struct WiegandGpioConfig {
     int d1_gpio{18};
     bool reverse_uid_bytes{true};
     int debounce_ms{2000};
-    int frame_timeout_ms{10};  ///< Inter-frame timeout in milliseconds (10 ms)
+    int frame_timeout_ms{10}; ///< Inter-frame timeout in milliseconds (10 ms)
 };
 
 /// Background `libgpiod` falling-edge Wiegand-34 reader for Legrand V01 RFID hardware.
@@ -36,7 +36,9 @@ public:
     void start();
     void stop();
 
-    bool is_active() const { return active_.load(); }
+    bool is_active() const {
+        return active_.load();
+    }
 
 private:
     void run_loop();
@@ -52,4 +54,4 @@ private:
     std::thread thread_;
 };
 
-}  // namespace greenup::rfid
+} // namespace greenup::rfid

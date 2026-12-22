@@ -9,9 +9,8 @@ namespace greenup {
 namespace {
 
 bool is_t2s_locked_state(ChargerState st) {
-    return st == ChargerState::B || st == ChargerState::C || st == ChargerState::D ||
-           st == ChargerState::E || st == ChargerState::I || st == ChargerState::J ||
-           st == ChargerState::K;
+    return st == ChargerState::B || st == ChargerState::C || st == ChargerState::D || st == ChargerState::E ||
+           st == ChargerState::I || st == ChargerState::J || st == ChargerState::K;
 }
 
 bool is_t2s_energized_state(ChargerState st) {
@@ -22,10 +21,10 @@ bool is_dom_energized_state(ChargerState st) {
     return st == ChargerState::G || st == ChargerState::H;
 }
 
-}  // namespace
+} // namespace
 
-GreenupStateMapper::GreenupStateMapper(StateMapperActions actions, DomSocketMode dom_mode)
-    : actions_(std::move(actions)), dom_mode_(dom_mode) {
+GreenupStateMapper::GreenupStateMapper(StateMapperActions actions, DomSocketMode dom_mode) :
+    actions_(std::move(actions)), dom_mode_(dom_mode) {
     dom_enabled_ = (dom_mode_ == DomSocketMode::Evse || dom_mode_ == DomSocketMode::Unmanaged);
 }
 
@@ -46,9 +45,12 @@ bool GreenupStateMapper::dom_relay_on() const {
 
 PpAmpacity GreenupStateMapper::map_pp_ampacity(int raw_pp) {
     switch (raw_pp) {
-    case 13: return PpAmpacity::A_13;
-    case 20: return PpAmpacity::A_20;
-    case 32: return PpAmpacity::A_32;
+    case 13:
+        return PpAmpacity::A_13;
+    case 20:
+        return PpAmpacity::A_20;
+    case 32:
+        return PpAmpacity::A_32;
     case 63:
     case 70:
         return PpAmpacity::A_63_3ph_70_1ph;
@@ -61,62 +63,79 @@ std::vector<ErrorDescriptor> GreenupStateMapper::descriptors_for_error_code(int 
     switch (code) {
     case 1:
         return {
-            {TargetSlot::BoardSupport, "evse_board_support/MREC20PartialInsertion", "T2S connector lock failed to engage (E:0001)"},
+            {TargetSlot::BoardSupport, "evse_board_support/MREC20PartialInsertion",
+             "T2S connector lock failed to engage (E:0001)"},
             {TargetSlot::ConnectorLock, "connector_lock/ConnectorLockFailedLock", "T2S motor lock failed (E:0001)"},
-            {TargetSlot::ConnectorLock, "connector_lock/MREC1ConnectorLockFailure", "T2S connector lock failure (E:0001)"},
+            {TargetSlot::ConnectorLock, "connector_lock/MREC1ConnectorLockFailure",
+             "T2S connector lock failure (E:0001)"},
         };
     case 2:
         return {
-            {TargetSlot::BoardSupport, "evse_board_support/MREC25BrokenLatch", "T2S connector lock failed to unlock (E:0002)"},
+            {TargetSlot::BoardSupport, "evse_board_support/MREC25BrokenLatch",
+             "T2S connector lock failed to unlock (E:0002)"},
             {TargetSlot::ConnectorLock, "connector_lock/ConnectorLockFailedUnlock", "T2S motor unlock failed (E:0002)"},
-            {TargetSlot::ConnectorLock, "connector_lock/MREC1ConnectorLockFailure", "T2S connector unlock failure (E:0002)"},
+            {TargetSlot::ConnectorLock, "connector_lock/MREC1ConnectorLockFailure",
+             "T2S connector unlock failure (E:0002)"},
         };
     case 3:
         return {
-            {TargetSlot::BoardSupport, "evse_board_support/MREC14PilotFault", "Control Pilot short-circuit 0V detected (E:0003)"},
+            {TargetSlot::BoardSupport, "evse_board_support/MREC14PilotFault",
+             "Control Pilot short-circuit 0V detected (E:0003)"},
         };
     case 4:
         return {
-            {TargetSlot::BoardSupport, "evse_board_support/MREC14PilotFault", "Internal Control Pilot hardware fault (E:0004)"},
-            {TargetSlot::BoardSupport, "evse_board_support/PermanentFault", "Latched Control Pilot internal fault (E:0004)"},
+            {TargetSlot::BoardSupport, "evse_board_support/MREC14PilotFault",
+             "Internal Control Pilot hardware fault (E:0004)"},
+            {TargetSlot::BoardSupport, "evse_board_support/PermanentFault",
+             "Latched Control Pilot internal fault (E:0004)"},
         };
     case 5:
         return {
-            {TargetSlot::DomBoardSupport, "evse_board_support/MREC17EVSEContactorFault", "Domestic 2P+T contactor welded/open failure (E:0005)"},
+            {TargetSlot::DomBoardSupport, "evse_board_support/MREC17EVSEContactorFault",
+             "Domestic 2P+T contactor welded/open failure (E:0005)"},
         };
     case 6:
         return {
-            {TargetSlot::DomBoardSupport, "evse_board_support/MREC17EVSEContactorFault", "Domestic 2P+T contactor close failure (E:0006)"},
+            {TargetSlot::DomBoardSupport, "evse_board_support/MREC17EVSEContactorFault",
+             "Domestic 2P+T contactor close failure (E:0006)"},
         };
     case 7:
         return {
-            {TargetSlot::BoardSupport, "evse_board_support/MREC17EVSEContactorFault", "T2S contactor welded / failed to open, MX tripped (E:0007)"},
-            {TargetSlot::BoardSupport, "evse_board_support/MREC24ConnectorVoltageHigh", "Voltage detected on open T2S contactor (E:0007)"},
+            {TargetSlot::BoardSupport, "evse_board_support/MREC17EVSEContactorFault",
+             "T2S contactor welded / failed to open, MX tripped (E:0007)"},
+            {TargetSlot::BoardSupport, "evse_board_support/MREC24ConnectorVoltageHigh",
+             "Voltage detected on open T2S contactor (E:0007)"},
         };
     case 8:
         return {
-            {TargetSlot::BoardSupport, "evse_board_support/MREC17EVSEContactorFault", "T2S contactor failed to close (E:0008)"},
+            {TargetSlot::BoardSupport, "evse_board_support/MREC17EVSEContactorFault",
+             "T2S contactor failed to close (E:0008)"},
         };
     case 9:
         return {
-            {TargetSlot::BoardSupport, "evse_board_support/DiodeFault", "EV diode fault or missing on CP negative cycle (E:0009)"},
+            {TargetSlot::BoardSupport, "evse_board_support/DiodeFault",
+             "EV diode fault or missing on CP negative cycle (E:0009)"},
         };
     case 10:
         return {
-            {TargetSlot::BoardSupport, "evse_board_support/MREC4OverCurrentFailure", "T2S overcurrent fault >120% CC for 8s (E:0010)"},
+            {TargetSlot::BoardSupport, "evse_board_support/MREC4OverCurrentFailure",
+             "T2S overcurrent fault >120% CC for 8s (E:0010)"},
         };
     case 11:
         return {
-            {TargetSlot::DomBoardSupport, "evse_board_support/MREC4OverCurrentFailure", "Domestic 2P+T overcurrent fault >=19.2A (E:0011)"},
+            {TargetSlot::DomBoardSupport, "evse_board_support/MREC4OverCurrentFailure",
+             "Domestic 2P+T overcurrent fault >=19.2A (E:0011)"},
         };
     case 12:
         return {
-            {TargetSlot::BoardSupport, "evse_board_support/MREC15PowerLoss", "Mains 230V AC supply loss detected (E:0012)"},
+            {TargetSlot::BoardSupport, "evse_board_support/MREC15PowerLoss",
+             "Mains 230V AC supply loss detected (E:0012)"},
             {TargetSlot::BoardSupport, "evse_board_support/MREC6UnderVoltage", "Mains undervoltage / outage (E:0012)"},
         };
     case 13:
         return {
-            {TargetSlot::BoardSupport, "evse_board_support/CommunicationFault", "Internal serial/bootloader fault (E:0013)"},
+            {TargetSlot::BoardSupport, "evse_board_support/CommunicationFault",
+             "Internal serial/bootloader fault (E:0013)"},
             {TargetSlot::Powermeter, "powermeter/CommunicationFault", "Internal serial/bootloader fault (E:0013)"},
         };
     case 14:
@@ -125,7 +144,8 @@ std::vector<ErrorDescriptor> GreenupStateMapper::descriptors_for_error_code(int 
         };
     case 15:
         return {
-            {TargetSlot::BoardSupport, "ac_rcd/DC", "6 mA DC residual current / RDC-DD self-test fault, MX tripped (E:0015)"},
+            {TargetSlot::BoardSupport, "ac_rcd/DC",
+             "6 mA DC residual current / RDC-DD self-test fault, MX tripped (E:0015)"},
             {TargetSlot::BoardSupport, "ac_rcd/MREC2GroundFailure", "Ground / 6 mA DC fault on T2S (E:0015)"},
         };
     default:
@@ -204,10 +224,8 @@ void GreenupStateMapper::emit_pp_ampacity_locked(PpAmpacity pp, PendingCallbacks
     cb.pp_ampacity = pp;
 }
 
-void GreenupStateMapper::raise_error_locked(TargetSlot slot,
-                                              const std::string& type,
-                                              const std::string& msg,
-                                              PendingCallbacks& cb) {
+void GreenupStateMapper::raise_error_locked(TargetSlot slot, const std::string& type, const std::string& msg,
+                                            PendingCallbacks& cb) {
     auto exists = std::any_of(active_state_errors_.begin(), active_state_errors_.end(),
                               [&](const ErrorDescriptor& d) { return d.slot == slot && d.error_type == type; });
     if (!exists) {
@@ -252,7 +270,8 @@ void GreenupStateMapper::on_connected(const ChargerIdentity& identity) {
             cb.errors_to_clear.push_back({TargetSlot::BoardSupport, "evse_board_support/CommunicationFault", ""});
             cb.errors_to_clear.push_back({TargetSlot::Powermeter, "powermeter/CommunicationFault", ""});
             if (dom_mode_ == DomSocketMode::Evse) {
-                cb.errors_to_clear.push_back({TargetSlot::DomBoardSupport, "evse_board_support/CommunicationFault", ""});
+                cb.errors_to_clear.push_back(
+                    {TargetSlot::DomBoardSupport, "evse_board_support/CommunicationFault", ""});
             }
         }
 
@@ -265,8 +284,7 @@ void GreenupStateMapper::on_connected(const ChargerIdentity& identity) {
         last_pp_ampacity_.reset();
         handle_state_transition_locked(identity.initial_state, cb);
 
-        if (identity.initial_state == ChargerState::A &&
-            identity.synthesized_ocpp_status != OcppStatusKind::Unknown) {
+        if (identity.initial_state == ChargerState::A && identity.synthesized_ocpp_status != OcppStatusKind::Unknown) {
             if (identity.synthesized_ocpp_status == OcppStatusKind::PreparingT2S) {
                 emit_pp_ampacity_locked(map_pp_ampacity(identity.initial_pp_ampacity), cb);
             }
@@ -311,7 +329,8 @@ void GreenupStateMapper::on_disconnected(const std::string& reason) {
             cb.errors_to_raise.push_back({TargetSlot::BoardSupport, "evse_board_support/CommunicationFault", msg});
             cb.errors_to_raise.push_back({TargetSlot::Powermeter, "powermeter/CommunicationFault", msg});
             if (dom_mode_ == DomSocketMode::Evse) {
-                cb.errors_to_raise.push_back({TargetSlot::DomBoardSupport, "evse_board_support/CommunicationFault", msg});
+                cb.errors_to_raise.push_back(
+                    {TargetSlot::DomBoardSupport, "evse_board_support/CommunicationFault", msg});
             }
         }
     }
@@ -339,9 +358,8 @@ void GreenupStateMapper::on_frame(const ParsedFrame& frame) {
         case FrameType::StopButtonFlag:
             // Short front-panel Stop press (`SBF:0`) outside a driver-initiated stop
             if (!frame.bool_value && !driver_initiated_t2s_stop_ &&
-                (state_ == ChargerState::C || state_ == ChargerState::D ||
-                 state_ == ChargerState::E || state_ == ChargerState::I ||
-                 state_ == ChargerState::J || state_ == ChargerState::M)) {
+                (state_ == ChargerState::C || state_ == ChargerState::D || state_ == ChargerState::E ||
+                 state_ == ChargerState::I || state_ == ChargerState::J || state_ == ChargerState::M)) {
                 cb.local_stops.push_back(TargetSlot::BoardSupport);
             }
             break;
@@ -383,8 +401,8 @@ void GreenupStateMapper::handle_ocpp_status_locked(OcppStatusKind status, Pendin
             set_dom_relay_locked(false, cb);
             emit_dom_cp_locked(BspEventKind::A, cb);
         }
-        if (state_ == ChargerState::A || state_ == ChargerState::F ||
-            state_ == ChargerState::G || state_ == ChargerState::H) {
+        if (state_ == ChargerState::A || state_ == ChargerState::F || state_ == ChargerState::G ||
+            state_ == ChargerState::H) {
             emit_t2s_cp_locked(BspEventKind::B, cb);
             emit_dom_cp_locked(BspEventKind::A, cb);
             if (connected_ && (!last_pp_ampacity_.has_value() || *last_pp_ampacity_ == PpAmpacity::None)) {
@@ -480,10 +498,10 @@ void GreenupStateMapper::handle_state_transition_locked(ChargerState new_state, 
         if (t2s_remote_badge_pending_ || (t2s_enabled_ && t2s_pwm_running_)) {
             t2s_remote_badge_pending_ = false;
             if (t2s_pending_amps_.has_value()) {
-                const std::string cc_cmd =
-                    format_set_current(*t2s_pending_amps_, identity_.min_safe_current_A, identity_.hardware_max_current_A);
+                const std::string cc_cmd = format_set_current(*t2s_pending_amps_, identity_.min_safe_current_A,
+                                                              identity_.hardware_max_current_A);
                 cb.commands.emplace_back(cc_cmd, true);
-                t2s_last_sent_amps_ = *t2s_pending_amps_;
+                t2s_last_sent_amps_ = t2s_pending_amps_;
             }
             cb.commands.emplace_back(std::string(cmd::kChargeAuthOk), false);
         }
@@ -546,10 +564,8 @@ void GreenupStateMapper::handle_state_transition_locked(ChargerState new_state, 
     case ChargerState::N:
         set_t2s_relay_locked(false, cb);
         emit_t2s_cp_locked(BspEventKind::D, cb);
-        raise_error_locked(TargetSlot::BoardSupport,
-                           "evse_board_support/VentilationNotAvailable",
-                           "EV requested ventilation (CP=3V) which is unsupported (State:N)",
-                           cb);
+        raise_error_locked(TargetSlot::BoardSupport, "evse_board_support/VentilationNotAvailable",
+                           "EV requested ventilation (CP=3V) which is unsupported (State:N)", cb);
         break;
 
     case ChargerState::O:
@@ -566,10 +582,8 @@ void GreenupStateMapper::handle_state_transition_locked(ChargerState new_state, 
         emit_t2s_cp_locked(BspEventKind::E, cb);
         set_dom_relay_locked(false, cb);
         emit_dom_cp_locked(BspEventKind::E, cb);
-        raise_error_locked(TargetSlot::BoardSupport,
-                           "evse_board_support/VendorWarning",
-                           "Unexpected unused firmware state Q",
-                           cb);
+        raise_error_locked(TargetSlot::BoardSupport, "evse_board_support/VendorWarning",
+                           "Unexpected unused firmware state Q", cb);
         break;
 
     case ChargerState::R:
@@ -611,10 +625,8 @@ void GreenupStateMapper::handle_state_transition_locked(ChargerState new_state, 
         emit_t2s_cp_locked(BspEventKind::F, cb);
         set_dom_relay_locked(false, cb);
         emit_dom_cp_locked(BspEventKind::F, cb);
-        raise_error_locked(TargetSlot::BoardSupport,
-                           "evse_board_support/PermanentFault",
-                           "ATmega entered deep fault lock / sleep state (State:Y)",
-                           cb);
+        raise_error_locked(TargetSlot::BoardSupport, "evse_board_support/PermanentFault",
+                           "ATmega entered deep fault lock / sleep state (State:Y)", cb);
         break;
 
     case ChargerState::Z:
@@ -622,10 +634,8 @@ void GreenupStateMapper::handle_state_transition_locked(ChargerState new_state, 
         emit_t2s_cp_locked(BspEventKind::F, cb);
         set_dom_relay_locked(false, cb);
         emit_dom_cp_locked(BspEventKind::F, cb);
-        raise_error_locked(TargetSlot::BoardSupport,
-                           "evse_board_support/VendorError",
-                           "ATmega in unsafe factory testbench mode (State:Z)",
-                           cb);
+        raise_error_locked(TargetSlot::BoardSupport, "evse_board_support/VendorError",
+                           "ATmega in unsafe factory testbench mode (State:Z)", cb);
         break;
 
     case ChargerState::Unknown:
@@ -648,7 +658,7 @@ void GreenupStateMapper::t2s_enable(bool enabled) {
             // Re-publish cached BSP state so EvseManager never misses hot-boot or
             // re-enable events that arrived while the BSP was still disabled.
             if (last_pp_ampacity_.has_value()) {
-                cb.pp_ampacity = *last_pp_ampacity_;
+                cb.pp_ampacity = last_pp_ampacity_;
             }
             if (last_t2s_cp_.has_value()) {
                 cb.bsp_events.emplace_back(TargetSlot::BoardSupport, *last_t2s_cp_);
@@ -657,15 +667,15 @@ void GreenupStateMapper::t2s_enable(bool enabled) {
                 cb.bsp_events.emplace_back(TargetSlot::BoardSupport, BspEventKind::PowerOn);
             }
             if (t2s_cached_duty_.has_value()) {
-                auto amps_opt = duty_cycle_to_current_A(
-                    *t2s_cached_duty_, identity_.min_safe_current_A, identity_.hardware_max_current_A);
+                auto amps_opt = duty_cycle_to_current_A(*t2s_cached_duty_, identity_.min_safe_current_A,
+                                                        identity_.hardware_max_current_A);
                 if (amps_opt.has_value()) {
                     t2s_pwm_running_ = true;
-                    t2s_pending_amps_ = *amps_opt;
+                    t2s_pending_amps_ = amps_opt;
                     const std::string cc_cmd =
                         format_set_current(*amps_opt, identity_.min_safe_current_A, identity_.hardware_max_current_A);
                     cb.commands.emplace_back(cc_cmd, true);
-                    t2s_last_sent_amps_ = *amps_opt;
+                    t2s_last_sent_amps_ = amps_opt;
                     cb.commands.emplace_back(std::string(cmd::kChargeAuthOk), false);
                 }
             }
@@ -699,7 +709,7 @@ void GreenupStateMapper::t2s_pwm_on(double duty_percent) {
             return;
         }
         t2s_pwm_running_ = true;
-        t2s_pending_amps_ = *amps_opt;
+        t2s_pending_amps_ = amps_opt;
         if (!connected_ || !t2s_enabled_) {
             return;
         }
@@ -721,7 +731,7 @@ void GreenupStateMapper::t2s_pwm_on(double duty_percent) {
             const std::string cc_cmd =
                 format_set_current(*amps_opt, identity_.min_safe_current_A, identity_.hardware_max_current_A);
             cb.commands.emplace_back(cc_cmd, true);
-            t2s_last_sent_amps_ = *amps_opt;
+            t2s_last_sent_amps_ = amps_opt;
         }
         cb.commands.emplace_back(std::string(cmd::kChargeAuthOk), false);
     }
@@ -800,15 +810,13 @@ void GreenupStateMapper::t2s_unlock() {
         t2s_pending_amps_.reset();
         t2s_remote_badge_pending_ = false;
 
-        if (state_ == ChargerState::B || state_ == ChargerState::I ||
-            state_ == ChargerState::J || state_ == ChargerState::K) {
+        if (state_ == ChargerState::B || state_ == ChargerState::I || state_ == ChargerState::J ||
+            state_ == ChargerState::K) {
             // Cleanly closes the active T2S session on the ATmega without touching EEPROM
             cb.commands.emplace_back(std::string(cmd::kChargeAuthNok), false);
             cb.commands.emplace_back(format_rfid_auth(3), false);
-        } else if (state_ == ChargerState::C || state_ == ChargerState::D || state_ == ChargerState::E) {
-            // Forced unlock while still active (e.g. OCPP UnlockConnector)
-            cb.commands.emplace_back(std::string(cmd::kUnlock), false);
         } else if (is_t2s_locked_state(state_)) {
+            // Forced unlock while still active (e.g. OCPP UnlockConnector)
             cb.commands.emplace_back(std::string(cmd::kUnlock), false);
         }
     }
@@ -1054,4 +1062,4 @@ void GreenupStateMapper::on_auth_used_to_stop() {
     flush_callbacks(cb);
 }
 
-}  // namespace greenup
+} // namespace greenup

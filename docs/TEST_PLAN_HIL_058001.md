@@ -204,6 +204,6 @@ python tools\ocpp_bench.py --host 0.0.0.0 --port 9000
 ## 6. Pre-PR Validation Criteria for `everest-core`
 
 - [x] All HIL cases **A1 → F4** validated on real `0 580 01` hardware (Raspberry Pi 3B+, Debian 13 Trixie 64-bit).
-- [ ] Verify `.clang-format` formatting and `clang-tidy` static analysis against `everest-core`.
-- [ ] Write `modules/GreenupPremiumBSP/docs/index.rst` and `modules/GreenupRfidReader/docs/index.rst` in English (clean-room).
+- [x] Verify `.clang-format` formatting and `clang-tidy` static analysis against `everest-core`.
+- [x] Write `modules/GreenupPremiumBSP/docs/index.rst` and `modules/GreenupRfidReader/docs/index.rst` in English (clean-room).
 - [ ] Sign commits with DCO (`git commit -s`) in the `everest-core` fork.

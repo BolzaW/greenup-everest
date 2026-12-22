@@ -24,10 +24,10 @@ std::string build_meter_id(const ChargerIdentity& id, const char* suffix) {
     return "LEGRAND-" + sn + "-" + side_tag + "-" + suffix;
 }
 
-}  // namespace
+} // namespace
 
-GreenupEnergyIntegrator::GreenupEnergyIntegrator(EnergyIntegratorConfig config)
-    : config_(config), three_phase_(config.three_phase_fallback) {
+GreenupEnergyIntegrator::GreenupEnergyIntegrator(EnergyIntegratorConfig config) :
+    config_(config), three_phase_(config.three_phase_fallback) {
     meas_v1_ = config_.nominal_voltage_V;
     meas_v2_ = config_.nominal_voltage_V;
     meas_v3_ = config_.nominal_voltage_V;
@@ -113,8 +113,7 @@ double GreenupEnergyIntegrator::effective_voltage_l3_locked() const {
 void GreenupEnergyIntegrator::integrate_t2s_fallback_locked(double new_power_w,
                                                             std::chrono::steady_clock::time_point now) {
     if (t2s_last_ts_.has_value()) {
-        const double dt_s =
-            std::chrono::duration<double>(now - *t2s_last_ts_).count();
+        const double dt_s = std::chrono::duration<double>(now - *t2s_last_ts_).count();
         if (dt_s > 0.0 && dt_s <= kMaxIntegrationDtSeconds) {
             const double avg_w = 0.5 * (t2s_last_power_w_ + new_power_w);
             if (avg_w > 0.0) {
@@ -129,8 +128,7 @@ void GreenupEnergyIntegrator::integrate_t2s_fallback_locked(double new_power_w,
 void GreenupEnergyIntegrator::integrate_dom_fallback_locked(double new_power_w,
                                                             std::chrono::steady_clock::time_point now) {
     if (dom_last_ts_.has_value()) {
-        const double dt_s =
-            std::chrono::duration<double>(now - *dom_last_ts_).count();
+        const double dt_s = std::chrono::duration<double>(now - *dom_last_ts_).count();
         if (dt_s > 0.0 && dt_s <= kMaxIntegrationDtSeconds) {
             const double avg_w = 0.5 * (dom_last_power_w_ + new_power_w);
             if (avg_w > 0.0) {
@@ -174,8 +172,7 @@ void GreenupEnergyIntegrator::zero_dom_instantaneous_locked(std::chrono::steady_
     dom_.var_total = 0.0;
 }
 
-void GreenupEnergyIntegrator::on_frame(const ParsedFrame& frame,
-                                       std::chrono::steady_clock::time_point now) {
+void GreenupEnergyIntegrator::on_frame(const ParsedFrame& frame, std::chrono::steady_clock::time_point now) {
     std::lock_guard<std::mutex> lock(mutex_);
 
     const bool billing_mid = (modbus_ema_ && !modbus_dlma_);
@@ -273,7 +270,8 @@ void GreenupEnergyIntegrator::on_frame(const ParsedFrame& frame,
                 }
             } else {
                 const double delta_imp = std::max(0.0, wh_imp - *last_mid_wh_import_);
-                const double delta_exp = std::max(0.0, wh_exp - *last_mid_wh_export_);
+                const double prev_exp = last_mid_wh_export_.value_or(wh_exp);
+                const double delta_exp = std::max(0.0, wh_exp - prev_exp);
                 last_mid_wh_import_ = wh_imp;
                 last_mid_wh_export_ = wh_exp;
 
@@ -426,4 +424,4 @@ bool GreenupEnergyIntegrator::has_grid_meter() const {
     return modbus_ema_ && modbus_dlma_;
 }
 
-}  // namespace greenup
+} // namespace greenup

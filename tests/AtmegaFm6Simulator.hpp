@@ -16,9 +16,9 @@ namespace greenup::test {
 struct SimulatorConfig {
     std::string software_version{"V01.19.02"};
     std::string hardware_version{"V02.01.00"};
-    std::string reference{"059044"};      ///< 1P 32A Metal Pro 2-point with 2P+T
+    std::string reference{"059044"}; ///< 1P 32A Metal Pro 2-point with 2P+T
     std::string serial_number{"123456"};
-    int side{49};                         ///< 49 = Right, 48 = Left
+    int side{49}; ///< 49 = Right, 48 = Left
     int ccs{32};
     int ccel{32};
     int fm{6};
@@ -36,7 +36,7 @@ struct SimulatorConfig {
     int initial_pp_ampacity{0};
     bool initial_dom_present{false};
     bool start_in_bootloader{false};
-    bool auto_transition_to_charging{true};  ///< On CAUOK in State:B, transition C -> E
+    bool auto_transition_to_charging{true}; ///< On CAUOK in State:B, transition C -> E
 };
 
 /// Lightweight POSIX PTY simulator emulating a Legrand ATmega2560 board in `FM:6`.
@@ -55,7 +55,9 @@ public:
     void stop();
 
     /// Path to the slave PTY (`/dev/pts/X`) to pass to `GreenupController` / `GreenupSerialTransport`.
-    const std::string& slave_path() const { return slave_path_; }
+    const std::string& slave_path() const {
+        return slave_path_;
+    }
 
     /// Injects an unsolicited raw line into the serial stream (appends `\r\n`).
     void send_unsolicited_line(const std::string& line);
@@ -133,4 +135,4 @@ private:
     std::vector<std::string> rx_commands_;
 };
 
-}  // namespace greenup::test
+} // namespace greenup::test

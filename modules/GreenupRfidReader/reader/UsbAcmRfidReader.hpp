@@ -41,7 +41,9 @@ public:
     void start();
     void stop();
 
-    bool is_connected() const { return connected_.load(); }
+    bool is_connected() const {
+        return connected_.load();
+    }
 
 private:
     void run_loop();
@@ -58,4 +60,4 @@ private:
     std::thread thread_;
 };
 
-}  // namespace greenup::rfid
+} // namespace greenup::rfid

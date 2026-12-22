@@ -44,4 +44,4 @@ private:
     bool attached_{false};
 };
 
-}  // namespace greenup::sim
+} // namespace greenup::sim

@@ -32,7 +32,7 @@ using LogCallback = std::function<void(LogLevel, const std::string&)>;
 /// Runtime configuration for `GreenupController`.
 struct ControllerConfig {
     std::string serial_port{"/dev/ttyUSB0"};
-    std::vector<std::string> candidate_ports_override{};
+    std::vector<std::string> candidate_ports_override;
     TargetSideFilter target_side{TargetSideFilter::Auto};
     int baud_rate{115200};
     int min_current_A{8};
@@ -105,7 +105,9 @@ public:
     void stop();
 
     /// Returns true once the 15-step FM:6 handshake has succeeded and the link is alive.
-    bool is_connected() const { return connected_.load(); }
+    bool is_connected() const {
+        return connected_.load();
+    }
 
     /// Returns the last negotiated charger identity (thread-safe copy).
     ChargerIdentity identity() const;
@@ -116,9 +118,7 @@ public:
 
     /// Sends a command and waits for a reply matching `expected_reply` (blocking).
     /// Returns `std::nullopt` on timeout, disconnect, or shutdown.
-    std::optional<ParsedFrame> send_command_sync(std::string command,
-                                                 FrameType expected_reply,
-                                                 int timeout_ms = -1);
+    std::optional<ParsedFrame> send_command_sync(std::string command, FrameType expected_reply, int timeout_ms = -1);
 
     // High-level Pro FM:6 RAM commands (zero EEPROM wear)
     bool set_current_limit(int amps);
@@ -147,9 +147,7 @@ private:
     bool connect_and_handshake(ChargerIdentity& out_identity);
     bool probe_and_handshake_port(const std::string& port, ChargerIdentity& out_identity);
     bool enter_raspberry_pi_mode(bool& recovered_from_bootloader);
-    std::optional<ParsedFrame> query_during_handshake(std::string_view command,
-                                                      FrameType expected_type,
-                                                      int timeout_ms,
+    std::optional<ParsedFrame> query_during_handshake(std::string_view command, FrameType expected_type, int timeout_ms,
                                                       bool& disconnected_out);
     void run_connected_loop();
     void dispatch_frame(const ParsedFrame& frame);
@@ -174,4 +172,4 @@ private:
     std::deque<QueuedCommand> tx_queue_;
 };
 
-}  // namespace greenup
+} // namespace greenup

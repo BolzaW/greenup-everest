@@ -50,4 +50,4 @@ private:
     std::optional<std::chrono::steady_clock::time_point> last_emit_;
 };
 
-}  // namespace greenup::rfid
+} // namespace greenup::rfid

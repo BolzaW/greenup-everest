@@ -45,9 +45,7 @@ std::optional<std::string> decode_wiegand34(uint64_t raw_bits, int bit_count, bo
     uint32_t ordered = payload;
     if (reverse_bytes) {
         // B3 B2 B1 B0 -> B0 B1 B2 B3 (Legrand OCPP idTag byte order)
-        ordered = ((payload & 0x000000FFU) << 24U) |
-                  ((payload & 0x0000FF00U) << 8U) |
-                  ((payload & 0x00FF0000U) >> 8U) |
+        ordered = ((payload & 0x000000FFU) << 24U) | ((payload & 0x0000FF00U) << 8U) | ((payload & 0x00FF0000U) >> 8U) |
                   ((payload & 0xFF000000U) >> 24U);
     }
 
@@ -56,16 +54,15 @@ std::optional<std::string> decode_wiegand34(uint64_t raw_bits, int bit_count, bo
     return std::string(buf);
 }
 
-RfidDebouncer::RfidDebouncer(int debounce_ms) : debounce_ms_(debounce_ms) {}
+RfidDebouncer::RfidDebouncer(int debounce_ms) : debounce_ms_(debounce_ms) {
+}
 
-bool RfidDebouncer::should_emit(const std::string& uid,
-                                std::chrono::steady_clock::time_point now) {
+bool RfidDebouncer::should_emit(const std::string& uid, std::chrono::steady_clock::time_point now) {
     if (uid.empty()) {
         return false;
     }
     if (last_emit_.has_value() && uid == last_uid_) {
-        const auto elapsed_ms =
-            std::chrono::duration_cast<std::chrono::milliseconds>(now - *last_emit_).count();
+        const auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(now - *last_emit_).count();
         if (elapsed_ms < debounce_ms_) {
             return false;
         }
@@ -80,4 +77,4 @@ void RfidDebouncer::reset() {
     last_emit_.reset();
 }
 
-}  // namespace greenup::rfid
+} // namespace greenup::rfid

@@ -138,37 +138,64 @@ bool parse_phase_currents(std::string_view val, PhaseCurrents& out) {
     return true;
 }
 
-}  // namespace
+} // namespace
 
 std::string_view state_to_string(ChargerState state) {
     switch (state) {
-    case ChargerState::A: return "A";
-    case ChargerState::B: return "B";
-    case ChargerState::C: return "C";
-    case ChargerState::D: return "D";
-    case ChargerState::E: return "E";
-    case ChargerState::F: return "F";
-    case ChargerState::G: return "G";
-    case ChargerState::H: return "H";
-    case ChargerState::I: return "I";
-    case ChargerState::J: return "J";
-    case ChargerState::K: return "K";
-    case ChargerState::L: return "L";
-    case ChargerState::M: return "M";
-    case ChargerState::N: return "N";
-    case ChargerState::O: return "O";
-    case ChargerState::P: return "P";
-    case ChargerState::Q: return "Q";
-    case ChargerState::R: return "R";
-    case ChargerState::S: return "S";
-    case ChargerState::T: return "T";
-    case ChargerState::U: return "U";
-    case ChargerState::V: return "V";
-    case ChargerState::W: return "W";
-    case ChargerState::X: return "X";
-    case ChargerState::Y: return "Y";
-    case ChargerState::Z: return "Z";
-    case ChargerState::Disconnected: return "DISCONNECTED";
+    case ChargerState::A:
+        return "A";
+    case ChargerState::B:
+        return "B";
+    case ChargerState::C:
+        return "C";
+    case ChargerState::D:
+        return "D";
+    case ChargerState::E:
+        return "E";
+    case ChargerState::F:
+        return "F";
+    case ChargerState::G:
+        return "G";
+    case ChargerState::H:
+        return "H";
+    case ChargerState::I:
+        return "I";
+    case ChargerState::J:
+        return "J";
+    case ChargerState::K:
+        return "K";
+    case ChargerState::L:
+        return "L";
+    case ChargerState::M:
+        return "M";
+    case ChargerState::N:
+        return "N";
+    case ChargerState::O:
+        return "O";
+    case ChargerState::P:
+        return "P";
+    case ChargerState::Q:
+        return "Q";
+    case ChargerState::R:
+        return "R";
+    case ChargerState::S:
+        return "S";
+    case ChargerState::T:
+        return "T";
+    case ChargerState::U:
+        return "U";
+    case ChargerState::V:
+        return "V";
+    case ChargerState::W:
+        return "W";
+    case ChargerState::X:
+        return "X";
+    case ChargerState::Y:
+        return "Y";
+    case ChargerState::Z:
+        return "Z";
+    case ChargerState::Disconnected:
+        return "DISCONNECTED";
     case ChargerState::Unknown:
     default:
         return "UNKNOWN";
@@ -184,8 +211,10 @@ ChargerState char_to_state(char c) {
 
 std::string_view side_to_string(ChargerSide side) {
     switch (side) {
-    case ChargerSide::Right: return "right";
-    case ChargerSide::Left: return "left";
+    case ChargerSide::Right:
+        return "right";
+    case ChargerSide::Left:
+        return "left";
     case ChargerSide::Unknown:
     default:
         return "unknown";
@@ -465,8 +494,8 @@ ParsedFrame parse_frame(std::string_view raw_line) {
         auto parts = split_semicolon(val);
         if (parts.size() >= 4) {
             double wh_imp = 0.0, wh_exp = 0.0, varh_imp = 0.0, varh_exp = 0.0;
-            if (parse_double(parts[0], wh_imp) && parse_double(parts[1], wh_exp) &&
-                parse_double(parts[2], varh_imp) && parse_double(parts[3], varh_exp)) {
+            if (parse_double(parts[0], wh_imp) && parse_double(parts[1], wh_exp) && parse_double(parts[2], varh_imp) &&
+                parse_double(parts[3], varh_exp)) {
                 frame.type = FrameType::MidEnergy;
                 frame.mid_energy = {wh_imp, wh_exp, varh_imp, varh_exp};
             }
@@ -723,4 +752,4 @@ std::string format_modbus_dlma(bool enabled) {
     return enabled ? "ModbusDLMA:1" : "ModbusDLMA:0";
 }
 
-}  // namespace greenup
+} // namespace greenup

@@ -23,12 +23,24 @@ std::string json_escape(const std::string& in) {
     out.reserve(in.size() + 8);
     for (char c : in) {
         switch (c) {
-        case '\\': out += "\\\\"; break;
-        case '"': out += "\\\""; break;
-        case '\n': out += "\\n"; break;
-        case '\r': out += "\\r"; break;
-        case '\t': out += "\\t"; break;
-        default: out.push_back(c); break;
+        case '\\':
+            out += "\\\\";
+            break;
+        case '"':
+            out += "\\\"";
+            break;
+        case '\n':
+            out += "\\n";
+            break;
+        case '\r':
+            out += "\\r";
+            break;
+        case '\t':
+            out += "\\t";
+            break;
+        default:
+            out.push_back(c);
+            break;
         }
     }
     return out;
@@ -57,10 +69,14 @@ std::optional<std::string> extract_json_string(const std::string& json, const st
         char c = json[i++];
         if (c == '\\' && i < json.size()) {
             char next = json[i++];
-            if (next == 'n') val.push_back('\n');
-            else if (next == 'r') val.push_back('\r');
-            else if (next == 't') val.push_back('\t');
-            else val.push_back(next);
+            if (next == 'n')
+                val.push_back('\n');
+            else if (next == 'r')
+                val.push_back('\r');
+            else if (next == 't')
+                val.push_back('\t');
+            else
+                val.push_back(next);
         } else if (c == '"') {
             return val;
         } else {
@@ -122,7 +138,8 @@ std::string serialize_string_array(const std::vector<std::string>& items) {
     std::ostringstream oss;
     oss << '[';
     for (size_t i = 0; i < items.size(); ++i) {
-        if (i > 0) oss << ',';
+        if (i > 0)
+            oss << ',';
         oss << '"' << json_escape(items[i]) << '"';
     }
     oss << ']';
@@ -131,27 +148,19 @@ std::string serialize_string_array(const std::vector<std::string>& items) {
 
 std::string serialize_snapshot(const BoardSnapshot& s, const std::string& device_path) {
     std::ostringstream oss;
-    oss << "{"
-        << "\"ok\":true,"
-        << "\"device_path\":\"" << json_escape(device_path) << "\","
-        << "\"reference\":\"" << json_escape(s.reference) << "\","
-        << "\"serial_number\":\"" << json_escape(s.serial_number) << "\","
-        << "\"side\":" << s.side << ","
-        << "\"state\":\"" << state_to_string(s.state) << "\","
-        << "\"cp_voltage\":" << s.cp_voltage << ","
-        << "\"pp_ampacity\":" << s.pp_ampacity << ","
+    oss << "{" << "\"ok\":true," << "\"device_path\":\"" << json_escape(device_path) << "\"," << "\"reference\":\""
+        << json_escape(s.reference) << "\"," << "\"serial_number\":\"" << json_escape(s.serial_number) << "\","
+        << "\"side\":" << s.side << "," << "\"state\":\"" << state_to_string(s.state) << "\","
+        << "\"cp_voltage\":" << s.cp_voltage << "," << "\"pp_ampacity\":" << s.pp_ampacity << ","
         << "\"dom_present\":" << (s.dom_present ? "true" : "false") << ","
         << "\"cable_locked\":" << (s.cable_locked ? "true" : "false") << ","
         << "\"t2s_contactor_closed\":" << (s.t2s_contactor_closed ? "true" : "false") << ","
         << "\"dom_contactor_closed\":" << (s.dom_contactor_closed ? "true" : "false") << ","
         << "\"in_bootloader\":" << (s.in_bootloader ? "true" : "false") << ","
-        << "\"usb_attached\":" << (s.usb_attached ? "true" : "false") << ","
-        << "\"fm\":" << s.fm << ","
-        << "\"fm_eeprom\":" << s.fm_eeprom << ","
-        << "\"bt_enabled\":" << (s.bt_enabled ? "true" : "false") << ","
+        << "\"usb_attached\":" << (s.usb_attached ? "true" : "false") << "," << "\"fm\":" << s.fm << ","
+        << "\"fm_eeprom\":" << s.fm_eeprom << "," << "\"bt_enabled\":" << (s.bt_enabled ? "true" : "false") << ","
         << "\"rfid_enabled\":" << (s.rfid_enabled ? "true" : "false") << ","
-        << "\"rfid_usage_mode\":" << (s.rfid_usage_mode ? "true" : "false") << ","
-        << "\"rfida\":" << s.rfida << ","
+        << "\"rfid_usage_mode\":" << (s.rfid_usage_mode ? "true" : "false") << "," << "\"rfida\":" << s.rfida << ","
         << "\"badge_read\":" << (s.badge_read ? "true" : "false") << ","
         << "\"badge_anim\":" << (s.badge_anim ? "true" : "false") << ","
         << "\"badge_pending\":" << (s.badge_pending ? "true" : "false") << ","
@@ -161,31 +170,22 @@ std::string serialize_snapshot(const BoardSnapshot& s, const std::string& device
         << "\"t2s_charge_auth\":" << (s.t2s_charge_auth ? "true" : "false") << ","
         << "\"dom_charge_auth\":" << (s.dom_charge_auth ? "true" : "false") << ","
         << "\"modbus_ema\":" << (s.modbus_ema ? "true" : "false") << ","
-        << "\"modbus_dlma\":" << (s.modbus_dlma ? "true" : "false") << ","
-        << "\"ccs\":" << s.ccs << ","
-        << "\"ccel\":" << s.ccel << ","
-        << "\"ccco\":" << s.ccco << ","
-        << "\"cc\":" << s.cc << ","
-        << "\"three_phase\":" << (s.three_phase ? "true" : "false") << ","
-        << "\"error_code\":" << s.error_code << ","
-        << "\"eeprom_writes\":" << s.eeprom_writes << ","
-        << "\"cci\":[" << s.cci[0] << "," << s.cci[1] << "," << s.cci[2] << "],"
-        << "\"dlmci\":[" << s.dlmci[0] << "," << s.dlmci[1] << "," << s.dlmci[2] << "],"
-        << "\"energy_wh\":" << s.energy_wh << ","
-        << "\"rx_commands\":" << serialize_string_array(s.rx_commands) << ","
-        << "\"tx_frames\":" << serialize_string_array(s.tx_frames)
-        << "}";
+        << "\"modbus_dlma\":" << (s.modbus_dlma ? "true" : "false") << "," << "\"ccs\":" << s.ccs << ","
+        << "\"ccel\":" << s.ccel << "," << "\"ccco\":" << s.ccco << "," << "\"cc\":" << s.cc << ","
+        << "\"three_phase\":" << (s.three_phase ? "true" : "false") << "," << "\"error_code\":" << s.error_code << ","
+        << "\"eeprom_writes\":" << s.eeprom_writes << "," << "\"cci\":[" << s.cci[0] << "," << s.cci[1] << ","
+        << s.cci[2] << "]," << "\"dlmci\":[" << s.dlmci[0] << "," << s.dlmci[1] << "," << s.dlmci[2] << "],"
+        << "\"energy_wh\":" << s.energy_wh << "," << "\"rx_commands\":" << serialize_string_array(s.rx_commands) << ","
+        << "\"tx_frames\":" << serialize_string_array(s.tx_frames) << "}";
     return oss.str();
 }
 
-}  // namespace
+} // namespace
 
-SimControlServer::SimControlServer(std::string socket_path,
-                                   std::vector<std::shared_ptr<BoardWorker>> boards,
-                                   std::shared_ptr<RfidUsbEmulator> rfid)
-    : socket_path_(std::move(socket_path)),
-      boards_(std::move(boards)),
-      rfid_(std::move(rfid)) {}
+SimControlServer::SimControlServer(std::string socket_path, std::vector<std::shared_ptr<BoardWorker>> boards,
+                                   std::shared_ptr<RfidUsbEmulator> rfid) :
+    socket_path_(std::move(socket_path)), boards_(std::move(boards)), rfid_(std::move(rfid)) {
+}
 
 SimControlServer::~SimControlServer() {
     stop();
@@ -258,8 +258,7 @@ std::shared_ptr<BoardWorker> SimControlServer::resolve_board(const std::string& 
     if (side_arg.empty() || side_arg == "default") {
         return boards_[0];
     }
-    const int target_side =
-        (side_arg == "left" || side_arg == "48" || side_arg == "2") ? 48 : 49;
+    const int target_side = (side_arg == "left" || side_arg == "48" || side_arg == "2") ? 48 : 49;
     for (const auto& b : boards_) {
         if (b && b->engine().snapshot().side == target_side) {
             return b;
@@ -428,4 +427,4 @@ void SimControlServer::accept_loop() {
     }
 }
 
-}  // namespace greenup::sim
+} // namespace greenup::sim

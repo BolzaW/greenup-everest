@@ -46,8 +46,12 @@ public:
         }
     }
 
-    int master_fd() const { return master_fd_; }
-    const std::string& slave_path() const { return slave_path_; }
+    int master_fd() const {
+        return master_fd_;
+    }
+    const std::string& slave_path() const {
+        return slave_path_;
+    }
 
 private:
     int master_fd_{-1};
@@ -143,12 +147,11 @@ TEST(GreenupSerialTransportTest, DiscoversAutoCandidatesInCustomDirectory) {
     EXPECT_EQ(explicit_list[0], "/tmp/custom_port");
 
     // Non-existent directory returns empty vector cleanly
-    const auto missing = GreenupSerialTransport::discover_serial_candidates(
-        "auto:/tmp/greenup_nonexistent_dir_12345");
+    const auto missing = GreenupSerialTransport::discover_serial_candidates("auto:/tmp/greenup_nonexistent_dir_12345");
     EXPECT_TRUE(missing.empty());
 
     std::filesystem::remove_all(tmp_dir, ec);
 }
 
-}  // namespace
-}  // namespace greenup
+} // namespace
+} // namespace greenup

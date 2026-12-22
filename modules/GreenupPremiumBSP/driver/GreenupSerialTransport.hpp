@@ -12,11 +12,11 @@ namespace greenup {
 
 /// Result of a bounded `read_line()` call on the serial transport.
 enum class ReadStatus : uint8_t {
-    Line = 0,          ///< A complete ASCII line was extracted (without CR/LF)
-    BootloaderEsc,     ///< ATmega2560 bootloader ESC byte (`0x1B`) detected
-    Timeout,           ///< No complete line arrived within `timeout_ms`
-    Disconnected,      ///< EOF / POLLHUP / USB device unplugged
-    Error,             ///< Unrecoverable I/O error
+    Line = 0,      ///< A complete ASCII line was extracted (without CR/LF)
+    BootloaderEsc, ///< ATmega2560 bootloader ESC byte (`0x1B`) detected
+    Timeout,       ///< No complete line arrived within `timeout_ms`
+    Disconnected,  ///< EOF / POLLHUP / USB device unplugged
+    Error,         ///< Unrecoverable I/O error
 };
 
 /// Low-level POSIX `termios` serial transport for Legrand ATmega2560 (`115200 8N1`).
@@ -36,10 +36,14 @@ public:
     void close();
 
     /// Returns true if the file descriptor is currently open.
-    bool is_open() const { return fd_ >= 0; }
+    bool is_open() const {
+        return fd_ >= 0;
+    }
 
     /// Returns the currently opened device path.
-    const std::string& device_path() const { return device_path_; }
+    const std::string& device_path() const {
+        return device_path_;
+    }
 
     /// Flushes OS input queue and internal line buffer.
     void flush_input();
@@ -70,4 +74,4 @@ private:
     std::string rx_buffer_;
 };
 
-}  // namespace greenup
+} // namespace greenup

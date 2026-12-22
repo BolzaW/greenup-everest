@@ -11,11 +11,8 @@
 #include "ld-ev.hpp"
 
 // headers for provided interface implementations
-#include <generated/interfaces/evse_board_support/Implementation.hpp>
-#include <generated/interfaces/powermeter/Implementation.hpp>
 #include <generated/interfaces/connector_lock/Implementation.hpp>
 #include <generated/interfaces/evse_board_support/Implementation.hpp>
-#include <generated/interfaces/powermeter/Implementation.hpp>
 #include <generated/interfaces/powermeter/Implementation.hpp>
 
 // headers for required interface implementations
@@ -23,15 +20,13 @@
 
 // ev@4bf81b14-a215-475c-a1d3-0a484ae48918:v1
 // insert your custom include headers here
-#include <memory>
 #include "driver/GreenupController.hpp"
 #include "driver/GreenupEnergyIntegrator.hpp"
 #include "driver/GreenupStateMapper.hpp"
+#include <memory>
 // ev@4bf81b14-a215-475c-a1d3-0a484ae48918:v1
 
 namespace module {
-
-
 
 struct Conf {
     std::string serial_port;
@@ -50,17 +45,13 @@ struct Conf {
 class GreenupPremiumBSP : public Everest::ModuleBase {
 public:
     GreenupPremiumBSP() = delete;
-    GreenupPremiumBSP(
-        const ModuleInfo& info,
-        std::unique_ptr<evse_board_supportImplBase> p_board_support,
-        std::unique_ptr<powermeterImplBase> p_powermeter,
-        std::unique_ptr<connector_lockImplBase> p_connector_lock,
-        std::unique_ptr<evse_board_supportImplBase> p_dom_board_support,
-        std::unique_ptr<powermeterImplBase> p_dom_powermeter,
-        std::unique_ptr<powermeterImplBase> p_grid_powermeter,
-        std::vector<std::unique_ptr<authIntf>> r_auth,
-        Conf& config
-    ) :
+    GreenupPremiumBSP(const ModuleInfo& info, std::unique_ptr<evse_board_supportImplBase> p_board_support,
+                      std::unique_ptr<powermeterImplBase> p_powermeter,
+                      std::unique_ptr<connector_lockImplBase> p_connector_lock,
+                      std::unique_ptr<evse_board_supportImplBase> p_dom_board_support,
+                      std::unique_ptr<powermeterImplBase> p_dom_powermeter,
+                      std::unique_ptr<powermeterImplBase> p_grid_powermeter,
+                      std::vector<std::unique_ptr<authIntf>> r_auth, Conf& config) :
         ModuleBase(info),
         p_board_support(std::move(p_board_support)),
         p_powermeter(std::move(p_powermeter)),
@@ -69,8 +60,7 @@ public:
         p_dom_powermeter(std::move(p_dom_powermeter)),
         p_grid_powermeter(std::move(p_grid_powermeter)),
         r_auth(std::move(r_auth)),
-        config(config)
-    {};
+        config(config){};
 
     const std::unique_ptr<evse_board_supportImplBase> p_board_support;
     const std::unique_ptr<powermeterImplBase> p_powermeter;
@@ -84,7 +74,9 @@ public:
     // ev@1fce4c5e-0ab8-41bb-90f7-14277703d2ac:v1
     // insert your public definitions here
     greenup::GreenupStateMapper& state_mapper();
-    greenup::DomSocketMode dom_socket_mode() const { return dom_mode_; }
+    greenup::DomSocketMode dom_socket_mode() const {
+        return dom_mode_;
+    }
     // ev@1fce4c5e-0ab8-41bb-90f7-14277703d2ac:v1
 
 protected:
@@ -114,7 +106,6 @@ private:
     std::unique_ptr<greenup::GreenupEnergyIntegrator> energy_integrator_;
     std::unique_ptr<greenup::GreenupController> controller_;
     // ev@211cfdbe-f69a-4cd6-a4ec-f8aaa3d1b6c8:v1
-
 };
 
 // ev@087e516b-124c-48df-94fb-109508c7cda9:v1

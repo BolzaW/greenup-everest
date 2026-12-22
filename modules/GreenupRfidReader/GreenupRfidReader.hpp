@@ -13,17 +13,14 @@
 // headers for provided interface implementations
 #include <generated/interfaces/auth_token_provider/Implementation.hpp>
 
-
 // ev@4bf81b14-a215-475c-a1d3-0a484ae48918:v1
 // insert your custom include headers here
-#include <memory>
 #include "reader/UsbAcmRfidReader.hpp"
 #include "reader/WiegandGpioReader.hpp"
+#include <memory>
 // ev@4bf81b14-a215-475c-a1d3-0a484ae48918:v1
 
 namespace module {
-
-
 
 struct Conf {
     std::string reader_type;
@@ -34,22 +31,14 @@ struct Conf {
     int wiegand_d1_gpio;
     bool wiegand_reverse_uid_bytes;
     int debounce_ms;
-
-
 };
 
 class GreenupRfidReader : public Everest::ModuleBase {
 public:
     GreenupRfidReader() = delete;
-    GreenupRfidReader(
-        const ModuleInfo& info,
-        std::unique_ptr<auth_token_providerImplBase> p_token_provider,
-        Conf& config
-    ) :
-        ModuleBase(info),
-        p_token_provider(std::move(p_token_provider)),
-        config(config)
-    {};
+    GreenupRfidReader(const ModuleInfo& info, std::unique_ptr<auth_token_providerImplBase> p_token_provider,
+                      Conf& config) :
+        ModuleBase(info), p_token_provider(std::move(p_token_provider)), config(config){};
 
     const std::unique_ptr<auth_token_providerImplBase> p_token_provider;
     const Conf& config;
@@ -76,7 +65,6 @@ private:
     std::unique_ptr<greenup::rfid::UsbAcmRfidReader> usb_reader_;
     std::unique_ptr<greenup::rfid::WiegandGpioReader> wiegand_reader_;
     // ev@211cfdbe-f69a-4cd6-a4ec-f8aaa3d1b6c8:v1
-
 };
 
 // ev@087e516b-124c-48df-94fb-109508c7cda9:v1

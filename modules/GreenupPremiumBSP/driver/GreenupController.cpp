@@ -7,8 +7,9 @@
 
 namespace greenup {
 
-GreenupController::GreenupController(ControllerConfig config, ControllerCallbacks callbacks)
-    : config_(std::move(config)), callbacks_(std::move(callbacks)) {}
+GreenupController::GreenupController(ControllerConfig config, ControllerCallbacks callbacks) :
+    config_(std::move(config)), callbacks_(std::move(callbacks)) {
+}
 
 GreenupController::~GreenupController() {
     stop();
@@ -65,8 +66,7 @@ bool GreenupController::enqueue_command(std::string command, bool coalesce_curre
     return true;
 }
 
-std::optional<ParsedFrame> GreenupController::send_command_sync(std::string command,
-                                                                FrameType expected_reply,
+std::optional<ParsedFrame> GreenupController::send_command_sync(std::string command, FrameType expected_reply,
                                                                 int timeout_ms) {
     if (!connected_.load() || stop_requested_.load()) {
         return std::nullopt;
@@ -92,8 +92,8 @@ std::optional<ParsedFrame> GreenupController::send_command_sync(std::string comm
 }
 
 bool GreenupController::set_current_limit(int amps) {
-    int min_safe = config_.min_current_A;
-    int max_ccs = 32;
+    int min_safe = 0;
+    int max_ccs = 0;
     {
         std::lock_guard<std::mutex> lock(identity_mutex_);
         min_safe = identity_.min_safe_current_A;
@@ -131,14 +131,12 @@ bool GreenupController::send_rfid_cancel() {
 }
 
 bool GreenupController::send_rfid_remote_start() {
-    return enqueue_command(format_rfid_id_lp("REMOTE")) &&
-           enqueue_command(format_rfid_auth(1)) &&
+    return enqueue_command(format_rfid_id_lp("REMOTE")) && enqueue_command(format_rfid_auth(1)) &&
            enqueue_command(format_rfid_id("REMOTE"));
 }
 
 bool GreenupController::send_stop_and_release_transaction() {
-    return enqueue_command(std::string(cmd::kChargeAuthNok)) &&
-           enqueue_command(format_rfid_auth(3));
+    return enqueue_command(std::string(cmd::kChargeAuthNok)) && enqueue_command(format_rfid_auth(3));
 }
 
 bool GreenupController::send_unlock() {
@@ -166,15 +164,13 @@ void GreenupController::io_loop() {
         }
         connected_.store(true);
 
-        log(LogLevel::Info,
-            "Connected to Green'up ATmega2560 on " + new_identity.device_path +
-            " (SW=" + new_identity.software_version +
-            ", Ref=" + new_identity.reference +
-            ", SN=" + new_identity.serial_number +
-            ", Side=" + std::string(side_to_string(new_identity.side)) +
-            ", CCS=" + std::to_string(new_identity.hardware_max_current_A) + "A" +
-            ", FM=" + std::to_string(new_identity.functioning_mode) +
-            ", State=" + std::string(state_to_string(new_identity.initial_state)) + ")");
+        log(LogLevel::Info, "Connected to Green'up ATmega2560 on " + new_identity.device_path +
+                                " (SW=" + new_identity.software_version + ", Ref=" + new_identity.reference +
+                                ", SN=" + new_identity.serial_number +
+                                ", Side=" + std::string(side_to_string(new_identity.side)) +
+                                ", CCS=" + std::to_string(new_identity.hardware_max_current_A) + "A" +
+                                ", FM=" + std::to_string(new_identity.functioning_mode) +
+                                ", State=" + std::string(state_to_string(new_identity.initial_state)) + ")");
 
         if (callbacks_.on_connected) {
             callbacks_.on_connected(new_identity);
@@ -229,14 +225,13 @@ bool GreenupController::enter_raspberry_pi_mode(bool& recovered_from_bootloader)
             return false;
         }
 
-        const auto deadline =
-            std::chrono::steady_clock::now() + std::chrono::milliseconds(config_.command_timeout_ms);
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(config_.command_timeout_ms);
         bool got_ack = false;
 
         while (!stop_requested_.load()) {
             const auto now = std::chrono::steady_clock::now();
-            const int remaining = static_cast<int>(
-                std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count());
+            const int remaining =
+                static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count());
             if (remaining <= 0) {
                 break;
             }
@@ -258,10 +253,8 @@ bool GreenupController::enter_raspberry_pi_mode(bool& recovered_from_bootloader)
             }
 
             const ParsedFrame frame = parse_frame(line);
-            if (frame.type == FrameType::DipSwitch ||
-                frame.type == FrameType::Initialized ||
-                frame.type == FrameType::Side ||
-                frame.type == FrameType::State) {
+            if (frame.type == FrameType::DipSwitch || frame.type == FrameType::Initialized ||
+                frame.type == FrameType::Side || frame.type == FrameType::State) {
                 got_ack = true;
             }
         }
@@ -278,10 +271,9 @@ bool GreenupController::enter_raspberry_pi_mode(bool& recovered_from_bootloader)
     }
 
     // Bootloader recovery: triggered on 0x1B or silent port
-    log(LogLevel::Warning,
-        std::string(saw_bootloader ? "ATmega bootloader ESC (0x1B) detected on "
-                                   : "No response to RaspberryPiModeOK on ") +
-            transport_.device_path() + "; sending 7-byte bootloader exit sequence");
+    log(LogLevel::Warning, std::string(saw_bootloader ? "ATmega bootloader ESC (0x1B) detected on "
+                                                      : "No response to RaspberryPiModeOK on ") +
+                               transport_.device_path() + "; sending 7-byte bootloader exit sequence");
 
     if (!transport_.send_bootloader_exit()) {
         return false;
@@ -301,23 +293,20 @@ bool GreenupController::enter_raspberry_pi_mode(bool& recovered_from_bootloader)
     return false;
 }
 
-std::optional<ParsedFrame> GreenupController::query_during_handshake(std::string_view command,
-                                                                     FrameType expected_type,
-                                                                     int timeout_ms,
-                                                                     bool& disconnected_out) {
+std::optional<ParsedFrame> GreenupController::query_during_handshake(std::string_view command, FrameType expected_type,
+                                                                     int timeout_ms, bool& disconnected_out) {
     disconnected_out = false;
     if (!transport_.write_line(command)) {
         disconnected_out = true;
         return std::nullopt;
     }
 
-    const auto deadline =
-        std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
 
     while (!stop_requested_.load()) {
         const auto now = std::chrono::steady_clock::now();
-        const int remaining = static_cast<int>(
-            std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count());
+        const int remaining =
+            static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count());
         if (remaining <= 0) {
             return std::nullopt;
         }
@@ -332,7 +321,7 @@ std::optional<ParsedFrame> GreenupController::query_during_handshake(std::string
             return std::nullopt;
         }
 
-        const ParsedFrame frame = parse_frame(line);
+        ParsedFrame frame = parse_frame(line);
         if (frame.type == expected_type) {
             return frame;
         }
@@ -363,9 +352,8 @@ bool GreenupController::probe_and_handshake_port(const std::string& port, Charge
     if (auto side_frame = query_during_handshake(cmd::kSideQuery, FrameType::Side, tmo, disc)) {
         out_identity.side = side_frame->side;
         if (!side_matches_filter(out_identity.side, config_.target_side)) {
-            log(LogLevel::Info,
-                "Skipping " + port + " (Side=" + std::string(side_to_string(out_identity.side)) +
-                " does not match target_side filter)");
+            log(LogLevel::Info, "Skipping " + port + " (Side=" + std::string(side_to_string(out_identity.side)) +
+                                    " does not match target_side filter)");
             return false;
         }
     } else if (disc) {
@@ -486,8 +474,8 @@ bool GreenupController::probe_and_handshake_port(const std::string& port, Charge
         const bool target_dlma = (config_.modbus_meter_mode == ModbusMeterMode::DlmMeter);
         if (out_identity.modbus_ema != target_ema) {
             log(LogLevel::Info, "Provisioning " + format_modbus_ema(target_ema));
-            if (auto r = query_during_handshake(format_modbus_ema(target_ema),
-                                                FrameType::ModbusExternalMeter, tmo, disc)) {
+            if (auto r =
+                    query_during_handshake(format_modbus_ema(target_ema), FrameType::ModbusExternalMeter, tmo, disc)) {
                 out_identity.modbus_ema = r->bool_value;
             } else if (disc) {
                 return false;
@@ -495,8 +483,8 @@ bool GreenupController::probe_and_handshake_port(const std::string& port, Charge
         }
         if (out_identity.modbus_dlma != target_dlma) {
             log(LogLevel::Info, "Provisioning " + format_modbus_dlma(target_dlma));
-            if (auto r = query_during_handshake(format_modbus_dlma(target_dlma),
-                                                FrameType::ModbusDlmMeter, tmo, disc)) {
+            if (auto r =
+                    query_during_handshake(format_modbus_dlma(target_dlma), FrameType::ModbusDlmMeter, tmo, disc)) {
                 out_identity.modbus_dlma = r->bool_value;
             } else if (disc) {
                 return false;
@@ -566,8 +554,7 @@ bool GreenupController::probe_and_handshake_port(const std::string& port, Charge
 
     // Synthesize OCPPStatus on hot-boot when ATmega is in State:A with a vehicle already plugged in
     if (out_identity.initial_state == ChargerState::A) {
-        const bool cp_plugged = (out_identity.initial_cp_voltage == 9 ||
-                                 out_identity.initial_cp_voltage == 6 ||
+        const bool cp_plugged = (out_identity.initial_cp_voltage == 9 || out_identity.initial_cp_voltage == 6 ||
                                  out_identity.initial_cp_voltage == 3);
         if (cp_plugged && out_identity.t2s_enabled) {
             out_identity.synthesized_ocpp_status = OcppStatusKind::PreparingT2S;
@@ -631,9 +618,8 @@ void GreenupController::run_connected_loop() {
                 config_.keepalive_interval_ms) {
                 ++missed_pongs;
                 if (missed_pongs > config_.max_missed_pongs) {
-                    log(LogLevel::Error,
-                        "ATmega keepalive timeout (" + std::to_string(config_.max_missed_pongs) +
-                        " missed pongs) — disconnecting");
+                    log(LogLevel::Error, "ATmega keepalive timeout (" + std::to_string(config_.max_missed_pongs) +
+                                             " missed pongs) — disconnecting");
                     if (active_sync.has_value()) {
                         active_sync->promise->set_value(std::nullopt);
                         active_sync.reset();
@@ -727,10 +713,8 @@ void GreenupController::fail_all_pending_commands() {
 
 bool GreenupController::sleep_interruptible(int duration_ms) {
     std::unique_lock<std::mutex> lock(queue_mutex_);
-    return !queue_cv_.wait_for(
-        lock,
-        std::chrono::milliseconds(std::max(0, duration_ms)),
-        [this]() { return stop_requested_.load(); });
+    return !queue_cv_.wait_for(lock, std::chrono::milliseconds(std::max(0, duration_ms)),
+                               [this]() { return stop_requested_.load(); });
 }
 
 void GreenupController::log(LogLevel level, const std::string& message) const {
@@ -739,4 +723,4 @@ void GreenupController::log(LogLevel level, const std::string& message) const {
     }
 }
 
-}  // namespace greenup
+} // namespace greenup

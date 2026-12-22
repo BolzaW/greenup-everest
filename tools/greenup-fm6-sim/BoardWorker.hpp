@@ -26,10 +26,18 @@ public:
     void usb_drop();
     bool usb_attach();
 
-    Fm6BoardEngine& engine() { return engine_; }
-    const Fm6BoardEngine& engine() const { return engine_; }
-    std::string device_path() const { return pty_.device_path(); }
-    bool is_attached() const { return pty_.is_attached(); }
+    Fm6BoardEngine& engine() {
+        return engine_;
+    }
+    const Fm6BoardEngine& engine() const {
+        return engine_;
+    }
+    std::string device_path() const {
+        return pty_.device_path();
+    }
+    bool is_attached() const {
+        return pty_.is_attached();
+    }
 
 private:
     void run_loop();
@@ -40,4 +48,4 @@ private:
     std::thread thread_;
 };
 
-}  // namespace greenup::sim
+} // namespace greenup::sim

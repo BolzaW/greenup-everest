@@ -3,8 +3,8 @@
 #include "PtyDevice.hpp"
 
 #include <cerrno>
-#include <filesystem>
 #include <fcntl.h>
+#include <filesystem>
 #include <poll.h>
 #include <pty.h>
 #include <termios.h>
@@ -12,7 +12,8 @@
 
 namespace greenup::sim {
 
-PtyDevice::PtyDevice(std::string symlink_path) : symlink_path_(std::move(symlink_path)) {}
+PtyDevice::PtyDevice(std::string symlink_path) : symlink_path_(std::move(symlink_path)) {
+}
 
 PtyDevice::~PtyDevice() {
     drop();
@@ -171,4 +172,4 @@ ssize_t PtyDevice::poll_read(uint8_t* buf, size_t max_len, int timeout_ms) {
     return n;
 }
 
-}  // namespace greenup::sim
+} // namespace greenup::sim

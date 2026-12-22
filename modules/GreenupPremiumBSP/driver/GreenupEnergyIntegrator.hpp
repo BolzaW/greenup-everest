@@ -114,4 +114,4 @@ private:
     MeterSnapshot grid_{};
 };
 
-}  // namespace greenup
+} // namespace greenup

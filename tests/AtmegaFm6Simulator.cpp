@@ -13,25 +13,26 @@
 
 namespace greenup::test {
 
-AtmegaFm6Simulator::AtmegaFm6Simulator(SimulatorConfig config)
-    : config_(std::move(config)),
-      in_bootloader_(config_.start_in_bootloader),
-      fm_(config_.fm),
-      fm_eeprom_(config_.fm),
-      bt_enabled_(config_.bt_enabled),
-      ccel_(config_.ccel),
-      modbus_ema_(config_.modbus_ema),
-      modbus_dlma_(config_.modbus_dlma),
-      rfid_enabled_(config_.rfid_enabled),
-      rfid_usage_mode_(config_.rfid_usage_mode),
-      t2c_enabled_(config_.t2c_enabled),
-      dom_enabled_(config_.dom_enabled),
-      ocppcto_ms_(config_.ocppcto_ms),
-      state_(config_.initial_state),
-      error_code_(config_.initial_error_code),
-      cp_voltage_(config_.initial_cp_voltage),
-      pp_ampacity_(config_.initial_pp_ampacity),
-      dom_present_(config_.initial_dom_present) {}
+AtmegaFm6Simulator::AtmegaFm6Simulator(SimulatorConfig config) :
+    config_(std::move(config)),
+    in_bootloader_(config_.start_in_bootloader),
+    fm_(config_.fm),
+    fm_eeprom_(config_.fm),
+    bt_enabled_(config_.bt_enabled),
+    ccel_(config_.ccel),
+    modbus_ema_(config_.modbus_ema),
+    modbus_dlma_(config_.modbus_dlma),
+    rfid_enabled_(config_.rfid_enabled),
+    rfid_usage_mode_(config_.rfid_usage_mode),
+    t2c_enabled_(config_.t2c_enabled),
+    dom_enabled_(config_.dom_enabled),
+    ocppcto_ms_(config_.ocppcto_ms),
+    state_(config_.initial_state),
+    error_code_(config_.initial_error_code),
+    cp_voltage_(config_.initial_cp_voltage),
+    pp_ampacity_(config_.initial_pp_ampacity),
+    dom_present_(config_.initial_dom_present) {
+}
 
 AtmegaFm6Simulator::~AtmegaFm6Simulator() {
     stop();
@@ -278,8 +279,7 @@ void AtmegaFm6Simulator::run_loop() {
             bool matched = false;
             if (raw_buf.size() >= kBootloaderExitSequence.size()) {
                 for (size_t i = 0; i + kBootloaderExitSequence.size() <= raw_buf.size(); ++i) {
-                    if (std::memcmp(raw_buf.data() + i,
-                                    kBootloaderExitSequence.data(),
+                    if (std::memcmp(raw_buf.data() + i, kBootloaderExitSequence.data(),
                                     kBootloaderExitSequence.size()) == 0) {
                         matched = true;
                         break;
@@ -578,4 +578,4 @@ void AtmegaFm6Simulator::handle_command(const std::string& cmd_line) {
     }
 }
 
-}  // namespace greenup::test
+} // namespace greenup::test

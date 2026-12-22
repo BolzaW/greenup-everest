@@ -15,25 +15,35 @@ namespace {
 
 speed_t baud_to_speed_t(int baud_rate) {
     switch (baud_rate) {
-    case 1200: return B1200;
-    case 2400: return B2400;
-    case 4800: return B4800;
-    case 9600: return B9600;
-    case 19200: return B19200;
-    case 38400: return B38400;
-    case 57600: return B57600;
-    case 115200: return B115200;
-    default: return B9600;
+    case 1200:
+        return B1200;
+    case 2400:
+        return B2400;
+    case 4800:
+        return B4800;
+    case 9600:
+        return B9600;
+    case 19200:
+        return B19200;
+    case 38400:
+        return B38400;
+    case 57600:
+        return B57600;
+    case 115200:
+        return B115200;
+    default:
+        return B9600;
     }
 }
 
-}  // namespace
+} // namespace
 
-UsbAcmRfidReader::UsbAcmRfidReader(UsbAcmConfig config, UidCallback on_uid, StatusCallback on_status)
-    : config_(std::move(config)),
-      on_uid_(std::move(on_uid)),
-      on_status_(std::move(on_status)),
-      debouncer_(config_.debounce_ms) {}
+UsbAcmRfidReader::UsbAcmRfidReader(UsbAcmConfig config, UidCallback on_uid, StatusCallback on_status) :
+    config_(std::move(config)),
+    on_uid_(std::move(on_uid)),
+    on_status_(std::move(on_status)),
+    debouncer_(config_.debounce_ms) {
+}
 
 UsbAcmRfidReader::~UsbAcmRfidReader() {
     stop();
@@ -176,4 +186,4 @@ void UsbAcmRfidReader::run_loop() {
     }
 }
 
-}  // namespace greenup::rfid
+} // namespace greenup::rfid

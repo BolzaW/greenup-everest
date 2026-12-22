@@ -19,21 +19,13 @@
 namespace module {
 namespace grid_powermeter {
 
-
-
-struct Conf {
-
-
-};
+struct Conf {};
 
 class powermeterImpl : public powermeterImplBase {
 public:
     powermeterImpl() = delete;
-    powermeterImpl(Everest::ModuleAdapter* ev, const Everest::PtrContainer<GreenupPremiumBSP> &mod, Conf& config) :
-        powermeterImplBase(ev, "grid_powermeter"),
-        mod(mod),
-        config(config)
-    {};
+    powermeterImpl(Everest::ModuleAdapter* ev, const Everest::PtrContainer<GreenupPremiumBSP>& mod, Conf& config) :
+        powermeterImplBase(ev, "grid_powermeter"), mod(mod), config(config){};
 
     // ev@8ea32d28-373f-4c90-ae5e-b4fcc74e2a61:v1
     // insert your public definitions here
@@ -41,7 +33,8 @@ public:
 
 protected:
     // command handler functions (virtual)
-    virtual types::powermeter::TransactionStartResponse handle_start_transaction(types::powermeter::TransactionReq& value) override;
+    virtual types::powermeter::TransactionStartResponse
+    handle_start_transaction(types::powermeter::TransactionReq& value) override;
     virtual types::powermeter::TransactionStopResponse handle_stop_transaction(std::string& transaction_id) override;
 
     // ev@d2d1847a-7b88-41dd-ad07-92785f06f5c4:v1

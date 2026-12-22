@@ -81,12 +81,10 @@ TEST(GreenupRfidReaderTest, ReadsAndDebouncesBadgesOverPosixPty) {
     cfg.debounce_ms = 1000;
     cfg.reconnect_delay_ms = 50;
 
-    UsbAcmRfidReader reader(
-        cfg,
-        [&](const std::string& uid) {
-            std::lock_guard<std::mutex> lock(mtx);
-            uids.push_back(uid);
-        });
+    UsbAcmRfidReader reader(cfg, [&](const std::string& uid) {
+        std::lock_guard<std::mutex> lock(mtx);
+        uids.push_back(uid);
+    });
     reader.start();
 
     // Wait for connection
@@ -128,8 +126,7 @@ TEST(GreenupRfidReaderTest, HandlesMissingPortWithoutFloodingAndSupportsAlternat
     missing_cfg.serial_port = "/tmp/greenup_nonexistent_ttyACM99";
     missing_cfg.reconnect_delay_ms = 30;
     UsbAcmRfidReader missing_reader(
-        missing_cfg,
-        [](const std::string&) {},
+        missing_cfg, [](const std::string&) {},
         [&](bool is_err, const std::string& msg) {
             std::lock_guard<std::mutex> lk(status_mtx);
             statuses.emplace_back(is_err, msg);
@@ -141,7 +138,7 @@ TEST(GreenupRfidReaderTest, HandlesMissingPortWithoutFloodingAndSupportsAlternat
     {
         std::lock_guard<std::mutex> lk(status_mtx);
         ASSERT_EQ(statuses.size(), 1U);
-        EXPECT_FALSE(statuses[0].first);  // Missing ttyACM0 is logged quietly (non-error) once
+        EXPECT_FALSE(statuses[0].first); // Missing ttyACM0 is logged quietly (non-error) once
     }
 
     // 2. Alternate baud rate (1200) and mixed non-hex framing characters
@@ -163,12 +160,10 @@ TEST(GreenupRfidReaderTest, HandlesMissingPortWithoutFloodingAndSupportsAlternat
     alt_cfg.debounce_ms = 500;
     alt_cfg.reconnect_delay_ms = 40;
 
-    UsbAcmRfidReader reader(
-        alt_cfg,
-        [&](const std::string& uid) {
-            std::lock_guard<std::mutex> lk(mtx);
-            uids.push_back(uid);
-        });
+    UsbAcmRfidReader reader(alt_cfg, [&](const std::string& uid) {
+        std::lock_guard<std::mutex> lk(mtx);
+        uids.push_back(uid);
+    });
     reader.start();
 
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
@@ -177,7 +172,8 @@ TEST(GreenupRfidReaderTest, HandlesMissingPortWithoutFloodingAndSupportsAlternat
     }
     ASSERT_TRUE(reader.is_connected());
 
-    const char* msg = "\x02" "ab:cd-ef!\n";
+    const char* msg = "\x02"
+                      "ab:cd-ef!\n";
     ASSERT_EQ(::write(master_fd, msg, std::strlen(msg)), static_cast<ssize_t>(std::strlen(msg)));
 
     const auto wait_end = std::chrono::steady_clock::now() + std::chrono::seconds(2);
@@ -199,5 +195,5 @@ TEST(GreenupRfidReaderTest, HandlesMissingPortWithoutFloodingAndSupportsAlternat
     EXPECT_EQ(uids[0], "ABCDEF");
 }
 
-}  // namespace
-}  // namespace greenup::rfid::test
+} // namespace
+} // namespace greenup::rfid::test

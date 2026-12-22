@@ -45,8 +45,8 @@ enum class ChargerState : uint8_t {
 /// Dual-point charger side reported by `Side?` (`49` = Right, `48` = Left).
 enum class ChargerSide : uint8_t {
     Unknown = 0,
-    Left = 48,   ///< ASCII '0' — Left side (OCPP connectors 3/4)
-    Right = 49,  ///< ASCII '1' — Right side (OCPP connectors 1/2)
+    Left = 48,  ///< ASCII '0' — Left side (OCPP connectors 3/4)
+    Right = 49, ///< ASCII '1' — Right side (OCPP connectors 1/2)
 };
 
 /// Target side filter from module configuration.
@@ -58,17 +58,17 @@ enum class TargetSideFilter : uint8_t {
 
 /// External RS485 MID/DLM meter provisioning mode.
 enum class ModbusMeterMode : uint8_t {
-    Auto = 0,      ///< Read-only auto-detect (`ModbusEMA?` / `ModbusDLMA?`)
-    Disabled = 1,  ///< Enforce `ModbusEMA:0` + `ModbusDLMA:0`
-    MidMeter = 2,  ///< Enforce `ModbusEMA:1` + `ModbusDLMA:0` (billing MID)
-    DlmMeter = 3,  ///< Enforce `ModbusEMA:1` + `ModbusDLMA:1` (grid DLM)
+    Auto = 0,     ///< Read-only auto-detect (`ModbusEMA?` / `ModbusDLMA?`)
+    Disabled = 1, ///< Enforce `ModbusEMA:0` + `ModbusDLMA:0`
+    MidMeter = 2, ///< Enforce `ModbusEMA:1` + `ModbusDLMA:0` (billing MID)
+    DlmMeter = 3, ///< Enforce `ModbusEMA:1` + `ModbusDLMA:1` (grid DLM)
 };
 
 /// Domestic 2P+T socket handling mode.
 enum class DomSocketMode : uint8_t {
-    Disabled = 0,   ///< Enforce `2PCNOK`
-    Evse = 1,       ///< Enforce `2PCOK` and supervise as secondary EVSE
-    Unmanaged = 2,  ///< Enforce `2PCOK` without secondary EVSE supervision
+    Disabled = 0,  ///< Enforce `2PCNOK`
+    Evse = 1,      ///< Enforce `2PCOK` and supervise as secondary EVSE
+    Unmanaged = 2, ///< Enforce `2PCOK` without secondary EVSE supervision
 };
 
 /// Parsed value of `OCPPStatus:<value>` frames emitted in FM:6.
@@ -195,7 +195,7 @@ struct ParsedFrame {
     OcppStatusKind ocpp_status{OcppStatusKind::Unknown};
 
     int int_value{0};
-    int dip_index{0};  ///< 1..4 for `FrameType::DipSwitch`
+    int dip_index{0}; ///< 1..4 for `FrameType::DipSwitch`
     bool bool_value{false};
     double double_value{0.0};
 
@@ -206,9 +206,7 @@ struct ParsedFrame {
 };
 
 /// 7-byte binary sequence to exit the ATmega2560 bootloader.
-inline constexpr std::array<uint8_t, 7> kBootloaderExitSequence = {
-    0x1B, 0x01, 0x00, 0x01, 0x0E, 0x11, 0x04
-};
+inline constexpr std::array<uint8_t, 7> kBootloaderExitSequence = {0x1B, 0x01, 0x00, 0x01, 0x0E, 0x11, 0x04};
 
 /// ESC byte emitted when the ATmega2560 is stuck in its bootloader.
 inline constexpr uint8_t kBootloaderEscByte = 0x1B;
@@ -246,7 +244,7 @@ inline constexpr std::string_view kPpQuery = "PP?";
 inline constexpr std::string_view kCpQuery = "CP?";
 inline constexpr std::string_view kDomQuery = "DOM?";
 inline constexpr std::string_view kPing = "ping";
-}  // namespace cmd
+} // namespace cmd
 
 /// Converts a `ChargerState` to a printable label (`"A"`..`"Z"`, `"UNKNOWN"`, `"DISCONNECTED"`).
 std::string_view state_to_string(ChargerState state);
@@ -303,4 +301,4 @@ std::string format_modbus_ema(bool enabled);
 /// Formats `ModbusDLMA:<0|1>`.
 std::string format_modbus_dlma(bool enabled);
 
-}  // namespace greenup
+} // namespace greenup

@@ -1,0 +1,554 @@
+[2026-12-22 14:39:01.305577] [0x0000007faa5f8020] [info]    Manager state transition: Idle -> Initializing
+2026-12-22 14:39:01.362897 [INFO] manager          ::   ________      __                _
+2026-12-22 14:39:01.363166 [INFO] manager          ::  |  ____\ \    / /               | |
+2026-12-22 14:39:01.363216 [INFO] manager          ::  | |__   \ \  / /__ _ __ ___  ___| |_
+2026-12-22 14:39:01.363255 [INFO] manager          ::  |  __|   \ \/ / _ \ '__/ _ \/ __| __|
+2026-12-22 14:39:01.363293 [INFO] manager          ::  | |____   \  /  __/ | |  __/\__ \ |_
+2026-12-22 14:39:01.363330 [INFO] manager          ::  |______|   \/ \___|_|  \___||___/\__|
+2026-12-22 14:39:01.363367 [INFO] manager          ::
+2026-12-22 14:39:01.363402 [INFO] manager          :: everest-framework 0.25.0-dev testival/charin-09-2026-blomberg-fixes-1
+2026-12-22 14:39:01.363437 [INFO] manager          :: greenup-everest 0.1.0-dev main@fb50f30
+2026-12-22 14:39:01.363466 [INFO] manager          ::
+2026-12-22 14:39:01.363496 [INFO] manager          :: Using MQTT broker localhost:1883
+2026-12-22 14:39:01.372063 [INFO] manager          :: Migration files to apply:
+2026-12-22 14:39:01.372203 [INFO] manager          :: Migration file [up] version 1, path: /opt/everest/share/everest/migrations/1_up-initial.sql
+2026-12-22 14:39:01.372271 [INFO] manager          :: Migration file [up] version 2, path: /opt/everest/share/everest/migrations/2_up-forward-exceptions.sql
+2026-12-22 14:39:01.372309 [INFO] manager          :: Migration file [up] version 3, path: /opt/everest/share/everest/migrations/3_up-access_config.sql
+2026-12-22 14:39:01.372345 [INFO] manager          :: Migration file [up] version 4, path: /opt/everest/share/everest/migrations/4_up-multi_config.sql
+2026-12-22 14:39:01.403796 [INFO] manager          :: Database not initialized or not valid, seeding from YAML config file: "/opt/everest/etc/everest/config-greenup-pro-single.yaml"
+2026-12-22 14:39:01.429861 [INFO] manager          :: Loading config file at: /opt/everest/etc/everest/config-greenup-pro-single.yaml
+2026-12-22 14:39:01.592287 [INFO] manager          :: Module configs written to database successfully
+2026-12-22 14:39:01.631585 [INFO] manager          :: Loading module configs from pre-loaded database configuration
+2026-12-22 14:39:01.801888 [INFO] manager          :: Loading module configs from pre-loaded database configuration
+2026-12-22 14:39:01.962402 [INFO] manager          :: Loading module configs from pre-loaded database configuration
+2026-12-22 14:39:02.089900 [INFO] manager          :: Config loading completed in 153ms
+2026-12-22 14:39:02.090380 [INFO] manager          :: Manager state transition: Initializing -> StartingModules
+2026-12-22 14:39:02.090943 [INFO] manager          :: Starting 11 modules
+2026-12-22 14:39:03.761180 [INFO] energy_manager:  :: Module energy_manager initialized [1594ms]
+2026-12-22 14:39:03.766677 [INFO] auth:Auth        :: Module auth initialized [1591ms]
+2026-12-22 14:39:03.803569 [INFO] grid_connection  :: Module grid_connection_point initialized [1587ms]
+2026-12-22 14:39:03.805458 [INFO] evse_1_ocpp_sin  :: Module evse_1_ocpp_sink initialized [1583ms]
+2026-12-22 14:39:03.826323 [INFO] greenup_bsp:Gre  :: Module greenup_bsp initialized [1622ms]
+2026-12-22 14:39:03.840803 [INFO] evse_manager_1:  :: Module evse_manager_1 initialized [1641ms]
+2026-12-22 14:39:03.855301 [INFO] system:System    :: Module system initialized [1593ms]
+2026-12-22 14:39:03.866120 [WARN] evse_security:E evse_security::EvseSecurity::EvseSecurity(const evse_security::FilePaths&, const std::optional<std::__cxx11::basic_string<char> >&, const std::optional<long unsigned int>&, const std::optional<long unsigned int>&, const std::optional<std::chrono::duration<long int> >&, const std::optional<std::chrono::duration<long int> >&) :: Could not find configured V2G bundle file at: /opt/everest/etc/everest/certs/ca/v2g/V2G_ROOT_CA.pem, creating default!
+2026-12-22 14:39:03.866998 [WARN] evse_security:E evse_security::EvseSecurity::EvseSecurity(const evse_security::FilePaths&, const std::optional<std::__cxx11::basic_string<char> >&, const std::optional<long unsigned int>&, const std::optional<long unsigned int>&, const std::optional<std::chrono::duration<long int> >&, const std::optional<std::chrono::duration<long int> >&) :: Could not find configured MO bundle file at: /opt/everest/etc/everest/certs/ca/mo/MO_ROOT_CA.pem, creating default!
+2026-12-22 14:39:03.867517 [WARN] evse_security:E evse_security::EvseSecurity::EvseSecurity(const evse_security::FilePaths&, const std::optional<std::__cxx11::basic_string<char> >&, const std::optional<long unsigned int>&, const std::optional<long unsigned int>&, const std::optional<std::chrono::duration<long int> >&, const std::optional<std::chrono::duration<long int> >&) :: Could not find configured CSMS bundle file at: /opt/everest/etc/everest/certs/ca/csms/CSMS_ROOT_CA.pem, creating default!
+2026-12-22 14:39:03.868738 [WARN] ocpp:OCPPmulti  void module::OCPPmulti::init() :: This OCPPmulti module is currently experimental! Configuration parameters and the integration in EVerest may change without further notice2026-12-22 14:39:03.868845 [INFO] evse_security:E  :: Module evse_security initialized [1611ms]
+
+2026-12-22 14:39:03.870428 [INFO] ocpp:OCPPmulti   :: Module ocpp initialized [1606ms]
+2026-12-22 14:39:03.873229 [INFO] rfid_reader:Gre  :: Module rfid_reader initialized [1605ms]
+2026-12-22 14:39:03.910071 [INFO] persistent_stor  :: Module persistent_store initialized [1626ms]
+2026-12-22 14:39:03.953882 [INFO] manager          :: Clearing retained topics published by manager during startup
+2026-12-22 14:39:03.954625 [INFO] manager          :: 🚙🚙🚙 All modules are initialized. EVerest up and running [1864ms] 🚙🚙🚙
+2026-12-22 14:39:03.954776 [INFO] manager          :: Manager state transition: StartingModules -> Running
+2026-12-22 14:39:03.960494 [INFO] rfid_reader:Gre  :: Auto-detected GPIO chip 'gpiochip0' for Legrand V01 Wiegand-34 RFID reader
+2026-12-22 14:39:03.963729 [WARN] evse_manager_1: void module::EvseManager::ready() :: The config `unlock_when_deauthorized` is set to true. This violates IEC61851-1:2019 D.6.5 Table D.9 line 4 and should not be used in public environments!
+2026-12-22 14:39:03.965074 [INFO] rfid_reader:Gre  :: Wiegand-34 GPIO reader active on /dev/gpiochip0 (D0=GPIO17, D1=GPIO18)
+2026-12-22 14:39:04.059119 [WARN] auth:Auth       void module::ReservationHandler::load_reservations() :: Can not load reservations because no storage was configured.
+2026-12-22 14:39:04.754813 [INFO] greenup_bsp:Gre  :: Switching ATmega from FM:1 to FM:6 (OCPP fail-closed)
+2026-12-22 14:39:06.017235 [INFO] greenup_bsp:Gre  :: Connected to Green'up ATmega2560 on /dev/ttyUSB0 (SW=V00.11.91, Ref=058001, SN=015184, Side=right, CCS=32A, FM=6, State=A)
+2026-12-22 14:39:06.020317 [INFO] evse_manager_1:  :: Ignoring BSP Event, BSP is not enabled yet.
+2026-12-22 14:39:06.153769 [INFO] evse_manager_1:  :: Cleaning up any other transaction on start up
+2026-12-22 14:39:06.242939 [INFO] ocpp:OCPPmulti   :: All EVSE ready. Starting OCPP service
+2026-12-22 14:39:06.330525 [INFO] ocpp:OCPPmulti   :: Configuration
+2026-12-22 14:39:06.330795 [INFO] ocpp:OCPPmulti   :: Share path:                         "/opt/everest/share/everest/modules"
+2026-12-22 14:39:06.331011 [INFO] ocpp:OCPPmulti   :: v16 config path:                    "/opt/everest/etc/everest/ocpp-16-config.json"
+2026-12-22 14:39:06.331097 [INFO] ocpp:OCPPmulti   :: v16 database path:                  "/tmp/ocpp_1_6_charge_point"
+2026-12-22 14:39:06.331176 [INFO] ocpp:OCPPmulti   :: v16 user config path:               "/opt/everest/share/everest/modules/OCPP/user_config.json"
+2026-12-22 14:39:06.331250 [INFO] ocpp:OCPPmulti   :: v2 core database path:              "/tmp/ocpp201"
+2026-12-22 14:39:06.331311 [INFO] ocpp:OCPPmulti   :: v2 device model config path:        "/opt/everest/share/everest/modules/OCPP201/component_config"
+2026-12-22 14:39:06.331408 [INFO] ocpp:OCPPmulti   :: v2 device model migration path:     "/opt/everest/share/everest/modules/OCPP201/device_model_migrations"
+2026-12-22 14:39:06.331494 [INFO] ocpp:OCPPmulti   :: v2 device model database path:      "/opt/everest/share/everest/modules/OCPP201/device_model_storage.db"
+2026-12-22 14:39:06.331582 [INFO] ocpp:OCPPmulti   :: EVerest device model database path: "/opt/everest/share/everest/modules/OCPP201/everest_device_model_storage.db"
+2026-12-22 14:39:06.555203 [INFO] ocpp:OCPPmulti   :: No DER controller for EVSE 1: no grid_support connection
+2026-12-22 14:39:06.579696 [INFO] ocpp:OCPPmulti   :: Migration files to apply:
+2026-12-22 14:39:06.579888 [INFO] ocpp:OCPPmulti   :: Migration file [up] version 1, path: /opt/everest/share/everest/modules/OCPP201/device_model_migrations/1_up-initial.sql
+2026-12-22 14:39:06.580012 [INFO] ocpp:OCPPmulti   :: Migration file [up] version 2, path: /opt/everest/share/everest/modules/OCPP201/device_model_migrations/2_up-variable_source.sql
+2026-12-22 14:39:06.580107 [INFO] ocpp:OCPPmulti   :: Migration file [up] version 3, path: /opt/everest/share/everest/modules/OCPP201/device_model_migrations/3_up-variable_required.sql
+2026-12-22 14:39:06.691592 [INFO] ocpp:OCPPmulti   :: Established connection to device model database: "/opt/everest/share/everest/modules/OCPP201/everest_device_model_storage.db"
+2026-12-22 14:39:06.942323 [INFO] ocpp:OCPPmulti   :: Database file "/opt/everest/share/everest/modules/OCPP201/everest_device_model_storage.db" is already closed
+2026-12-22 14:39:06.943085 [INFO] ocpp:OCPPmulti   :: Database file "/opt/everest/share/everest/modules/OCPP201/device_model_storage.db" is already closed
+2026-12-22 14:39:06.943278 [INFO] ocpp:OCPPmulti   :: OCPP config: /opt/everest/etc/everest/ocpp-16-config.json
+2026-12-22 14:39:06.943349 [INFO] ocpp:OCPPmulti   :: OCPP user config: /opt/everest/share/everest/modules/OCPP/user_config.json
+2026-12-22 14:39:06.944663 [INFO] ocpp:OCPPmulti   :: Database file "/opt/everest/share/everest/modules/OCPP201/device_model_storage.db" is already closed
+2026-12-22 14:39:06.944819 [INFO] ocpp:OCPPmulti   :: Starting one-time OCPP1.6 configuration migration to device model database.
+2026-12-22 14:39:07.043233 [INFO] ocpp:OCPPmulti   :: Migration files to apply:
+2026-12-22 14:39:07.043365 [INFO] ocpp:OCPPmulti   :: Migration file [up] version 1, path: /opt/everest/share/everest/modules/OCPP201/device_model_migrations/1_up-initial.sql
+2026-12-22 14:39:07.043414 [INFO] ocpp:OCPPmulti   :: Migration file [up] version 2, path: /opt/everest/share/everest/modules/OCPP201/device_model_migrations/2_up-variable_source.sql
+2026-12-22 14:39:07.043453 [INFO] ocpp:OCPPmulti   :: Migration file [up] version 3, path: /opt/everest/share/everest/modules/OCPP201/device_model_migrations/3_up-variable_required.sql
+2026-12-22 14:39:07.176427 [INFO] ocpp:OCPPmulti   :: Successfully migrated OCPP1.6 configuration to device model database at "/opt/everest/share/everest/modules/OCPP201/device_model_storage.db"
+2026-12-22 14:39:07.188216 [INFO] ocpp:OCPPmulti   :: Database file "/opt/everest/share/everest/modules/OCPP201/device_model_storage.db" is already closed
+2026-12-22 14:39:07.191272 [INFO] ocpp:OCPPmulti   :: Established connection to device model database: "/opt/everest/share/everest/modules/OCPP201/device_model_storage.db"
+2026-12-22 14:39:07.285183 [INFO] ocpp:OCPPmulti   :: Successfully retrieved Device Model from DeviceModelStorage
+2026-12-22 14:39:07.310377 [INFO] ocpp:OCPPmulti   :: Successfully retrieved Device Model from DeviceModelStorage
+2026-12-22 14:39:07.331265 [INFO] ocpp:OCPPmulti   :: Successfully retrieved Device Model from DeviceModelStorage
+2026-12-22 14:39:07.428161 [INFO] ocpp:OCPPmulti   :: Successfully retrieved Device Model from DeviceModelStorage
+2026-12-22 14:39:07.481146 [INFO] ocpp:OCPPmulti   :: OCPP 1.6 device model integrity check passed.
+2026-12-22 14:39:07.486610 [INFO] ocpp:OCPPmulti   :: Migration files to apply:
+2026-12-22 14:39:07.486740 [INFO] ocpp:OCPPmulti   :: Migration file [up] version 1, path: /opt/everest/share/everest/modules/OCPP/core_migrations/1_up-initial.sql
+2026-12-22 14:39:07.486793 [INFO] ocpp:OCPPmulti   :: Migration file [up] version 2, path: /opt/everest/share/everest/modules/OCPP/core_migrations/2_up-offline-transaction.sql
+2026-12-22 14:39:07.486837 [INFO] ocpp:OCPPmulti   :: Migration file [up] version 3, path: /opt/everest/share/everest/modules/OCPP/core_migrations/3_up-persist-normal-messages.sql
+2026-12-22 14:39:07.486877 [INFO] ocpp:OCPPmulti   :: Migration file [up] version 4, path: /opt/everest/share/everest/modules/OCPP/core_migrations/4_up-drop-ocsp-request.sql
+2026-12-22 14:39:07.506806 [INFO] ocpp:OCPPmulti   :: Found 0 charging profile(s) in the database
+2026-12-22 14:39:08.021974 [INFO] evse_manager_1:  :: Received enable/disable request for connector 0 with source CSMS and state Enable
+2026-12-22 14:39:08.072638 [INFO] ocpp:OCPPmulti   :: Security Event in OCPP occurred: StartupOfTheDevice
+2026-12-22 14:39:08.072972 [INFO] ocpp:OCPPmulti   :: Processing queued meter value for evse_id: 1
+2026-12-22 14:39:08.079972 [INFO] ocpp:OCPPmulti   :: OCPP started
+2026-12-22 14:39:08.081643 [INFO] evse_manager_1:  :: Received external ready to start charging command.
+2026-12-22 14:39:08.082597 [INFO] evse_manager_1:  :: 🌀🌀🌀 Ready to start charging 🌀🌀🌀
+2026-12-22 14:39:08.091005 [INFO] greenup_bsp:Gre  :: TX -> T2COK
+2026-12-22 14:39:08.111042 [INFO] greenup_bsp:Gre  :: RX <- T2C:1
+2026-12-22 14:39:08.123024 [INFO] ocpp:OCPPmulti   :: EVSE 1 ready.
+2026-12-22 14:39:08.137588 [WARN] ocpp:OCPPmulti  void ocpp::ConnectivityManager::try_connect_websocket() :: Using insecure security profile 0 without authentication
+2026-12-22 14:39:08.137777 [INFO] ocpp:OCPPmulti   :: Open websocket with NetworkConfigurationPriority: 1 which is configurationSlot 1
+2026-12-22 14:39:08.138514 [INFO] ocpp:OCPPmulti   :: Starting connection attempts to uri: ws://192.168.1.253:9000/GREENUP_058001 with security-profile 0
+2026-12-22 14:39:08.220858 [INFO] ocpp:OCPPmulti   :: LWS connect with info port: [9000] address: [192.168.1.253] path: [/GREENUP_058001] protocol: [ocpp1.6] security profile: [0]
+2026-12-22 14:39:23.231387 [ERRO] ocpp:OCPPmulti  int ocpp::WebsocketLibwebsockets::process_callback(void*, int, void*, void*, size_t) :: CLIENT_CONNECTION_ERROR: [Unable to connect]. Attempting reconnect
+2026-12-22 14:39:23.231710 [ERRO] ocpp:OCPPmulti  void ocpp::WebsocketLibwebsockets::on_conn_fail(ocpp::ConnectionData*) :: OCPP client connection to server failed
+2026-12-22 14:39:38.162415 [INFO] ocpp:OCPPmulti   :: Connection not successful, attempting internal reconnect in: 8000ms
+2026-12-22 14:39:46.170231 [INFO] ocpp:OCPPmulti   :: Attempting reconnect after a wait of: 8000ms
+2026-12-22 14:39:46.287051 [INFO] ocpp:OCPPmulti   :: LWS connect with info port: [9000] address: [192.168.1.253] path: [/GREENUP_058001] protocol: [ocpp1.6] security profile: [0]
+2026-12-22 14:39:46.295239 [INFO] ocpp:OCPPmulti   :: OCPP client successfully connected to server with version: ocpp1.6
+2026-12-22 14:39:46.303137 [WARN] ocpp:OCPPmulti  virtual void ocpp::v16::ChargePointConfigurationConnectivity::set_security_ctrl_identity(const std::string&, const std::string&) :: OCPP 1.6 does not support setting identity, ignoring
+2026-12-22 14:43:29.529500 [INFO] greenup_bsp:Gre  :: RX <- OCPPStatus:Preparing-T2S
+2026-12-22 14:43:29.579280 [WARN] evse_manager_1: void module::Charger::run_state_machine() :: PP ampacity is zero, still waiting for BSP to report it...
+2026-12-22 14:43:29.581631 [INFO] auth:Auth        :: Plug In event for evse#1, starting auth
+2026-12-22 14:43:39.966272 [INFO] greenup_bsp:Gre  :: RX <- OCPPStatus:Available
+2026-12-22 14:43:40.290590 [INFO] evse_manager_1:  :: All errors cleared
+2026-12-22 14:43:40.290966 [INFO] evse_manager_1:  :: All errors cleared
+2026-12-22 14:43:42.202702 [INFO] greenup_bsp:Gre  :: RX <- OCPPStatus:Preparing-T2S
+2026-12-22 14:43:42.251386 [WARN] evse_manager_1: void module::Charger::run_state_machine() :: PP ampacity is zero, still waiting for BSP to report it...
+2026-12-22 14:43:42.254195 [INFO] auth:Auth        :: Plug In event for evse#1, starting auth
+^C2026-12-22 14:46:30.852765 [INFO] manager          :: SIGINT/SIGTERM received
+2026-12-22 14:46:30.853084 [INFO] manager          :: Manager state transition: Running -> ShutdownRequested
+2026-12-22 14:46:30.853434 [INFO] manager          :: Shutting down modules...
+2026-12-22 14:46:30.853599 [INFO] manager          :: Manager state transition: ShutdownRequested -> ForceTerminating
+2026-12-22 14:46:30.853726 [INFO] manager          :: Terminating modules (graceful shutdown not enabled)...
+2026-12-22 14:46:30.854357 [INFO] manager          :: SIGTERM of child: auth (pid: 36073) succeeded.
+2026-12-22 14:46:30.854661 [INFO] manager          :: SIGTERM of child: energy_manager (pid: 36074) succeeded.
+2026-12-22 14:46:30.854884 [INFO] manager          :: SIGTERM of child: evse_1_ocpp_sink (pid: 36075) succeeded.
+2026-12-22 14:46:30.855236 [INFO] manager          :: SIGTERM of child: evse_manager_1 (pid: 36076) succeeded.
+2026-12-22 14:46:30.855495 [INFO] manager          :: SIGTERM of child: evse_security (pid: 36077) succeeded.
+2026-12-22 14:46:30.860769 [INFO] manager          :: SIGTERM of child: greenup_bsp (pid: 36078) succeeded.
+2026-12-22 14:46:30.861334 [INFO] manager          :: SIGTERM of child: grid_connection_point (pid: 36079) succeeded.
+2026-12-22 14:46:30.861991 [INFO] manager          :: SIGTERM of child: ocpp (pid: 36080) succeeded.
+2026-12-22 14:46:30.862321 [INFO] manager          :: SIGTERM of child: persistent_store (pid: 36081) succeeded.
+2026-12-22 14:46:30.862597 [INFO] manager          :: SIGTERM of child: rfid_reader (pid: 36093) succeeded.
+2026-12-22 14:46:30.869103 [INFO] manager          :: SIGTERM of child: system (pid: 36107) succeeded.
+2026-12-22 14:46:30.869711 [INFO] manager          :: Module energy_manager (pid 36074) shutdown [16ms] with status: signal=15
+2026-12-22 14:46:30.871106 [INFO] manager          :: Module evse_1_ocpp_sink (pid 36075) shutdown [17ms] with status: signal=15
+2026-12-22 14:46:30.872613 [INFO] manager          :: Module system (pid 36107) shutdown [19ms] with status: signal=15
+2026-12-22 14:46:30.879736 [INFO] manager          :: Module persistent_store (pid 36081) shutdown [26ms] with status: signal=15
+2026-12-22 14:46:30.880284 [INFO] manager          :: Module auth (pid 36073) shutdown [27ms] with status: signal=15
+2026-12-22 14:46:30.880600 [INFO] manager          :: Module grid_connection_point (pid 36079) shutdown [27ms] with status: signal=15
+2026-12-22 14:46:30.886587 [INFO] manager          :: Module evse_security (pid 36077) shutdown [33ms] with status: signal=15
+2026-12-22 14:46:30.889756 [INFO] manager          :: Module greenup_bsp (pid 36078) shutdown [36ms] with status: signal=15
+2026-12-22 14:46:30.890341 [INFO] manager          :: Module evse_manager_1 (pid 36076) shutdown [37ms] with status: signal=15
+2026-12-22 14:46:30.890743 [INFO] manager          :: Module rfid_reader (pid 36093) shutdown [37ms] with status: signal=15
+2026-12-22 14:46:30.893871 [INFO] manager          :: Module ocpp (pid 36080) shutdown [40ms] with status: signal=15
+2026-12-22 14:46:30.894105 [INFO] manager          :: Manager state transition: ForceTerminating -> ShutdownFinalizing
+2026-12-22 14:46:30.894509 [WARN] manager         std::optional<int> Manager::handle_finish_normal_shutdown(RuntimeContext&, ManagerAdminPanel&) :: Modules that did not shut down cleanly: energy_manager (signal=15) evse_1_ocpp_sink (signal=15) system (signal=15) persistent_store (signal=15) auth (signal=15) grid_connection_point (signal=15) evse_security (signal=15) greenup_bsp (signal=15) evse_manager_1 (signal=15) rfid_reader (signal=15) ocpp (signal=15)
+2026-12-22 14:46:30.894669 [INFO] manager          :: 👋👋👋 EVerest manager is exiting [41ms] 👋👋👋
+2026-12-22 14:46:30.894787 [INFO] manager          :: Manager state transition: ShutdownFinalizing -> Exiting
+
+
+
+
+
+
+
+[2026-12-22 14:46:36.919229] [0x0000007fb513b020] [info]    Manager state transition: Idle -> Initializing
+2026-12-22 14:46:36.927618 [INFO] manager          ::   ________      __                _
+2026-12-22 14:46:36.927834 [INFO] manager          ::  |  ____\ \    / /               | |
+2026-12-22 14:46:36.927878 [INFO] manager          ::  | |__   \ \  / /__ _ __ ___  ___| |_
+2026-12-22 14:46:36.927918 [INFO] manager          ::  |  __|   \ \/ / _ \ '__/ _ \/ __| __|
+2026-12-22 14:46:36.927954 [INFO] manager          ::  | |____   \  /  __/ | |  __/\__ \ |_
+2026-12-22 14:46:36.927998 [INFO] manager          ::  |______|   \/ \___|_|  \___||___/\__|
+2026-12-22 14:46:36.928034 [INFO] manager          ::
+2026-12-22 14:46:36.928063 [INFO] manager          :: everest-framework 0.25.0-dev testival/charin-09-2026-blomberg-fixes-1
+2026-12-22 14:46:36.928103 [INFO] manager          :: greenup-everest 0.1.0-dev main@fb50f30
+2026-12-22 14:46:36.928132 [INFO] manager          ::
+2026-12-22 14:46:36.928165 [INFO] manager          :: Using MQTT broker localhost:1883
+2026-12-22 14:46:36.929951 [INFO] manager          :: Migration files to apply:
+2026-12-22 14:46:36.930088 [INFO] manager          :: Migration file [up] version 1, path: /opt/everest/share/everest/migrations/1_up-initial.sql
+2026-12-22 14:46:36.930147 [INFO] manager          :: Migration file [up] version 2, path: /opt/everest/share/everest/migrations/2_up-forward-exceptions.sql
+2026-12-22 14:46:36.930184 [INFO] manager          :: Migration file [up] version 3, path: /opt/everest/share/everest/migrations/3_up-access_config.sql
+2026-12-22 14:46:36.930219 [INFO] manager          :: Migration file [up] version 4, path: /opt/everest/share/everest/migrations/4_up-multi_config.sql
+2026-12-22 14:46:36.961802 [INFO] manager          :: Database not initialized or not valid, seeding from YAML config file: "/opt/everest/etc/everest/config-greenup-pro-single.yaml"
+2026-12-22 14:46:36.987790 [INFO] manager          :: Loading config file at: /opt/everest/etc/everest/config-greenup-pro-single.yaml
+2026-12-22 14:46:37.149893 [INFO] manager          :: Module configs written to database successfully
+2026-12-22 14:46:37.188834 [INFO] manager          :: Loading module configs from pre-loaded database configuration
+2026-12-22 14:46:37.357756 [INFO] manager          :: Loading module configs from pre-loaded database configuration
+2026-12-22 14:46:37.518672 [INFO] manager          :: Loading module configs from pre-loaded database configuration
+2026-12-22 14:46:37.645442 [INFO] manager          :: Config loading completed in 153ms
+2026-12-22 14:46:37.645900 [INFO] manager          :: Manager state transition: Initializing -> StartingModules
+2026-12-22 14:46:37.646408 [INFO] manager          :: Starting 11 modules
+2026-12-22 14:46:39.313811 [INFO] auth:Auth        :: Module auth initialized [1586ms]
+2026-12-22 14:46:39.333570 [INFO] energy_manager:  :: Module energy_manager initialized [1608ms]
+2026-12-22 14:46:39.335246 [INFO] evse_1_ocpp_sin  :: Module evse_1_ocpp_sink initialized [1583ms]
+2026-12-22 14:46:39.350108 [INFO] grid_connection  :: Module grid_connection_point initialized [1589ms]
+2026-12-22 14:46:39.374579 [INFO] evse_security:E  :: Module evse_security initialized [1599ms]
+2026-12-22 14:46:39.378567 [INFO] greenup_bsp:Gre  :: Module greenup_bsp initialized [1595ms]
+2026-12-22 14:46:39.386573 [INFO] evse_manager_1:  :: Module evse_manager_1 initialized [1608ms]
+2026-12-22 14:46:39.389428 [INFO] system:System    :: Module system initialized [1576ms]
+2026-12-22 14:46:39.402002 [INFO] persistent_stor  :: Module persistent_store initialized [1574ms]
+2026-12-22 14:46:39.411923 [INFO] rfid_reader:Gre  :: Module rfid_reader initialized [1584ms]
+2026-12-22 14:46:39.427145 [WARN] ocpp:OCPPmulti  void module::OCPPmulti::init() :: This OCPPmulti module is currently experimental! Configuration parameters and the integration in EVerest may change without further notice
+2026-12-22 14:46:39.428497 [INFO] ocpp:OCPPmulti   :: Module ocpp initialized [1603ms]
+2026-12-22 14:46:39.453849 [INFO] manager          :: Clearing retained topics published by manager during startup
+2026-12-22 14:46:39.454590 [INFO] manager          :: 🚙🚙🚙 All modules are initialized. EVerest up and running [1808ms] 🚙🚙🚙
+2026-12-22 14:46:39.454781 [INFO] manager          :: Manager state transition: StartingModules -> Running
+2026-12-22 14:46:39.459371 [WARN] evse_manager_1: void module::EvseManager::ready() :: The config `unlock_when_deauthorized` is set to true. This violates IEC61851-1:2019 D.6.5 Table D.9 line 4 and should not be used in public environments!
+2026-12-22 14:46:39.498263 [INFO] rfid_reader:Gre  :: Auto-detected GPIO chip 'gpiochip0' for Legrand V01 Wiegand-34 RFID reader
+2026-12-22 14:46:39.499373 [INFO] rfid_reader:Gre  :: Wiegand-34 GPIO reader active on /dev/gpiochip0 (D0=GPIO17, D1=GPIO18)
+2026-12-22 14:46:39.550889 [WARN] auth:Auth       void module::ReservationHandler::load_reservations() :: Can not load reservations because no storage was configured.
+2026-12-22 14:46:40.811717 [INFO] greenup_bsp:Gre  :: Connected to Green'up ATmega2560 on /dev/ttyUSB0 (SW=V00.11.91, Ref=058001, SN=015184, Side=right, CCS=32A, FM=6, State=A)
+2026-12-22 14:46:40.822867 [INFO] evse_manager_1:  :: Ignoring BSP Event, BSP is not enabled yet.
+2026-12-22 14:46:40.823238 [INFO] evse_manager_1:  :: Ignoring BSP Event, BSP is not enabled yet.
+2026-12-22 14:46:40.953765 [INFO] evse_manager_1:  :: Cleaning up any other transaction on start up
+2026-12-22 14:46:41.046949 [INFO] ocpp:OCPPmulti   :: All EVSE ready. Starting OCPP service
+2026-12-22 14:46:41.134035 [INFO] ocpp:OCPPmulti   :: Configuration
+2026-12-22 14:46:41.134171 [INFO] ocpp:OCPPmulti   :: Share path:                         "/opt/everest/share/everest/modules"
+2026-12-22 14:46:41.134255 [INFO] ocpp:OCPPmulti   :: v16 config path:                    "/opt/everest/etc/everest/ocpp-16-config.json"
+2026-12-22 14:46:41.134298 [INFO] ocpp:OCPPmulti   :: v16 database path:                  "/tmp/ocpp_1_6_charge_point"
+2026-12-22 14:46:41.134338 [INFO] ocpp:OCPPmulti   :: v16 user config path:               "/opt/everest/share/everest/modules/OCPP/user_config.json"
+2026-12-22 14:46:41.134380 [INFO] ocpp:OCPPmulti   :: v2 core database path:              "/tmp/ocpp201"
+2026-12-22 14:46:41.134435 [INFO] ocpp:OCPPmulti   :: v2 device model config path:        "/opt/everest/share/everest/modules/OCPP201/component_config"
+2026-12-22 14:46:41.134477 [INFO] ocpp:OCPPmulti   :: v2 device model migration path:     "/opt/everest/share/everest/modules/OCPP201/device_model_migrations"
+2026-12-22 14:46:41.134520 [INFO] ocpp:OCPPmulti   :: v2 device model database path:      "/opt/everest/share/everest/modules/OCPP201/device_model_storage.db"
+2026-12-22 14:46:41.134562 [INFO] ocpp:OCPPmulti   :: EVerest device model database path: "/opt/everest/share/everest/modules/OCPP201/everest_device_model_storage.db"
+2026-12-22 14:46:41.354187 [INFO] ocpp:OCPPmulti   :: No DER controller for EVSE 1: no grid_support connection
+2026-12-22 14:46:41.378644 [INFO] ocpp:OCPPmulti   :: Established connection to device model database: "/opt/everest/share/everest/modules/OCPP201/everest_device_model_storage.db"
+2026-12-22 14:46:41.429569 [INFO] ocpp:OCPPmulti   :: Database file "/opt/everest/share/everest/modules/OCPP201/everest_device_model_storage.db" is already closed
+2026-12-22 14:46:41.439880 [INFO] ocpp:OCPPmulti   :: Database file "/opt/everest/share/everest/modules/OCPP201/device_model_storage.db" is already closed
+2026-12-22 14:46:41.440049 [INFO] ocpp:OCPPmulti   :: Legacy OCPP1.6 config migration is enabled but the device model database is already initialized; skipping the one-time migration.
+2026-12-22 14:46:41.440098 [INFO] ocpp:OCPPmulti   :: Updating device model database from component configs.
+2026-12-22 14:46:41.590421 [INFO] ocpp:OCPPmulti   :: Established connection to device model database: "/opt/everest/share/everest/modules/OCPP201/device_model_storage.db"
+2026-12-22 14:46:41.683443 [INFO] ocpp:OCPPmulti   :: Successfully retrieved Device Model from DeviceModelStorage
+2026-12-22 14:46:41.712785 [INFO] ocpp:OCPPmulti   :: Successfully retrieved Device Model from DeviceModelStorage
+2026-12-22 14:46:41.738015 [INFO] ocpp:OCPPmulti   :: Successfully retrieved Device Model from DeviceModelStorage
+2026-12-22 14:46:41.833734 [INFO] ocpp:OCPPmulti   :: Successfully retrieved Device Model from DeviceModelStorage
+2026-12-22 14:46:41.874953 [INFO] ocpp:OCPPmulti   :: OCPP 1.6 device model integrity check passed.
+2026-12-22 14:46:41.891765 [INFO] ocpp:OCPPmulti   :: Found 0 charging profile(s) in the database
+2026-12-22 14:46:42.458726 [INFO] evse_manager_1:  :: Received enable/disable request for connector 0 with source CSMS and state Enable
+2026-12-22 14:46:42.515986 [INFO] ocpp:OCPPmulti   :: Security Event in OCPP occurred: StartupOfTheDevice
+2026-12-22 14:46:42.516431 [INFO] ocpp:OCPPmulti   :: Processing queued meter value for evse_id: 1
+2026-12-22 14:46:42.518007 [INFO] ocpp:OCPPmulti   :: OCPP started
+2026-12-22 14:46:42.562468 [INFO] evse_manager_1:  :: Received external ready to start charging command.
+2026-12-22 14:46:42.563853 [INFO] evse_manager_1:  :: 🌀🌀🌀 Ready to start charging 🌀🌀🌀
+2026-12-22 14:46:42.571711 [INFO] greenup_bsp:Gre  :: TX -> T2COK
+2026-12-22 14:46:42.607736 [INFO] ocpp:OCPPmulti   :: EVSE 1 ready.
+2026-12-22 14:46:42.633511 [INFO] greenup_bsp:Gre  :: RX <- T2C:1
+2026-12-22 14:46:42.636323 [WARN] ocpp:OCPPmulti  void ocpp::ConnectivityManager::try_connect_websocket() :: Using insecure security profile 0 without authentication
+2026-12-22 14:46:42.636569 [INFO] ocpp:OCPPmulti   :: Open websocket with NetworkConfigurationPriority: 1 which is configurationSlot 1
+2026-12-22 14:46:42.637837 [INFO] ocpp:OCPPmulti   :: Starting connection attempts to uri: ws://192.168.1.253:9000/GREENUP_058001 with security-profile 0
+2026-12-22 14:46:42.757332 [INFO] ocpp:OCPPmulti   :: LWS connect with info port: [9000] address: [192.168.1.253] path: [/GREENUP_058001] protocol: [ocpp1.6] security profile: [0]
+2026-12-22 14:46:42.765035 [INFO] ocpp:OCPPmulti   :: OCPP client successfully connected to server with version: ocpp1.6
+2026-12-22 14:46:42.766763 [WARN] ocpp:OCPPmulti  virtual void ocpp::v16::ChargePointConfigurationConnectivity::set_security_ctrl_identity(const std::string&, const std::string&) :: OCPP 1.6 does not support setting identity, ignoring
+2026-12-22 14:51:12.267318 [INFO] greenup_bsp:Gre  :: RX <- OCPPStatus:Available
+2026-12-22 14:51:14.887840 [INFO] greenup_bsp:Gre  :: RX <- OCPPStatus:Preparing-T2S
+2026-12-22 14:51:14.937163 [WARN] evse_manager_1: void module::Charger::run_state_machine() :: PP ampacity is zero, still waiting for BSP to report it...
+2026-12-22 14:51:14.940054 [INFO] auth:Auth        :: Plug In event for evse#1, starting auth
+2026-12-22 14:51:43.478949 [INFO] auth:Auth        :: Received new token: {
+    "authorization_type": "OCPP",
+    "connectors": [
+        1
+    ],
+    "id_token": {
+        "type": "Central",
+        "value": "[redacted] hash: 410BDEFFD262F847"
+    },
+    "prevalidated": false
+}
+2026-12-22 14:51:43.499460 [INFO] greenup_bsp:Gre  :: TX -> RFIDIdLP:TEST_TAG
+2026-12-22 14:51:43.523886 [INFO] greenup_bsp:Gre  :: TX -> RFIDA:5
+2026-12-22 14:51:43.528896 [INFO] greenup_bsp:Gre  :: RX <- RFIDIdLP:TEST_TAG
+2026-12-22 14:51:43.566508 [INFO] auth:Auth        :: Providing authorization to evse#1
+2026-12-22 14:51:43.576746 [INFO] greenup_bsp:Gre  :: RX <- RFIDA:5
+2026-12-22 14:51:43.576923 [INFO] greenup_bsp:Gre  :: TX -> RFIDA:1
+2026-12-22 14:51:43.601211 [INFO] greenup_bsp:Gre  :: TX -> RFIDId:TEST_TAG
+2026-12-22 14:51:43.641034 [INFO] greenup_bsp:Gre  :: RX <- RFIDA:1
+2026-12-22 14:51:43.656468 [INFO] auth:Auth        :: Result for token: [redacted] hash: 410BDEFFD262F847: USED_TO_START_TRANSACTION
+2026-12-22 14:51:44.408278 [INFO] greenup_bsp:Gre  :: RX <- State:B
+2026-12-22 14:51:44.409130 [INFO] greenup_bsp:Gre  :: RX <- RFIDId:TEST_TAG
+2026-12-22 14:51:44.551915 [INFO] greenup_bsp:Gre  :: RX <- CCCa:32
+2026-12-22 14:51:44.552421 [INFO] greenup_bsp:Gre  :: RX <- CCS:32
+2026-12-22 14:51:44.552585 [INFO] greenup_bsp:Gre  :: RX <- SBF:1
+2026-12-22 14:51:44.552683 [INFO] greenup_bsp:Gre  :: RX <- Start
+2026-12-22 14:51:44.552749 [INFO] greenup_bsp:Gre  :: RX <- State:B
+2026-12-22 14:51:44.794437 [INFO] greenup_bsp:Gre  :: TX -> CC:32
+2026-12-22 14:51:44.818809 [INFO] greenup_bsp:Gre  :: TX -> CAUOK
+2026-12-22 14:51:44.824026 [INFO] greenup_bsp:Gre  :: RX <- CC:32
+2026-12-22 14:51:44.903702 [INFO] greenup_bsp:Gre  :: RX <- CAU:1
+2026-12-22 14:51:44.934889 [INFO] greenup_bsp:Gre  :: RX <- CC:32
+2026-12-22 14:51:44.935078 [INFO] greenup_bsp:Gre  :: RX <- State:C
+2026-12-22 14:51:45.254894 [INFO] greenup_bsp:Gre  :: RX <- CC:32
+2026-12-22 14:51:47.748181 [INFO] greenup_bsp:Gre  :: RX <- State:E
+2026-12-22 14:51:47.752247 [INFO] evse_manager_1:  :: IEC allow_power_on requested: true (reason FullPowerCharging)
+2026-12-22 14:51:47.752605 [INFO] evse_manager_1:  :: IEC allow_power_on forwarded to BSP: true
+2026-12-22 14:51:47.821572 [INFO] greenup_bsp:Gre  :: TX -> CAUOK
+2026-12-22 14:51:47.859020 [INFO] greenup_bsp:Gre  :: RX <- CAU:1
+2026-12-22 14:51:48.403299 [INFO] greenup_bsp:Gre  :: RX <- CPh:Mono
+2026-12-22 14:52:34.138620 [INFO] greenup_bsp:Gre  :: TX -> CC:16
+2026-12-22 14:52:34.157941 [INFO] greenup_bsp:Gre  :: RX <- CC:16
+2026-12-22 14:52:34.158117 [INFO] greenup_bsp:Gre  :: TX -> CAUOK
+2026-12-22 14:52:34.220922 [INFO] greenup_bsp:Gre  :: RX <- CAU:1
+2026-12-22 14:52:48.396940 [INFO] greenup_bsp:Gre  :: RX <- CPh:Mono
+2026-12-22 14:53:00.203361 [INFO] ocpp:OCPPmulti   :: Clearing ChargingProfile with id: 1
+2026-12-22 14:53:00.649057 [INFO] greenup_bsp:Gre  :: TX -> CC:08
+2026-12-22 14:53:00.673477 [INFO] greenup_bsp:Gre  :: TX -> CAUOK
+2026-12-22 14:53:00.703388 [INFO] greenup_bsp:Gre  :: RX <- CC:08
+2026-12-22 14:53:00.766409 [INFO] greenup_bsp:Gre  :: RX <- CAU:1
+2026-12-22 14:53:26.168627 [INFO] ocpp:OCPPmulti   :: Clearing ChargingProfile with id: 1
+2026-12-22 14:53:27.183919 [INFO] evse_manager_1:  :: HLC charging not active
+2026-12-22 14:53:27.192916 [INFO] greenup_bsp:Gre  :: TX -> CAUNOK
+2026-12-22 14:53:27.214946 [INFO] greenup_bsp:Gre  :: RX <- CAU:0
+2026-12-22 14:53:27.215139 [INFO] greenup_bsp:Gre  :: RX <- State:W
+2026-12-22 14:53:27.566461 [INFO] greenup_bsp:Gre  :: RX <- State:B
+2026-12-22 14:53:27.569802 [INFO] evse_manager_1:  :: IEC allow_power_on forwarded to BSP: false
+2026-12-22 14:53:27.663892 [INFO] greenup_bsp:Gre  :: TX -> CAUNOK
+2026-12-22 14:53:27.678655 [INFO] greenup_bsp:Gre  :: RX <- CAU:0
+2026-12-22 14:54:54.671806 [INFO] ocpp:OCPPmulti   :: Clearing ChargingProfile with id: 1
+2026-12-22 14:54:55.995316 [INFO] greenup_bsp:Gre  :: TX -> CC:12
+2026-12-22 14:54:56.019705 [INFO] greenup_bsp:Gre  :: TX -> CAUOK
+2026-12-22 14:54:56.020828 [INFO] greenup_bsp:Gre  :: RX <- CC:12
+2026-12-22 14:54:56.085192 [INFO] greenup_bsp:Gre  :: RX <- CAU:1
+2026-12-22 14:54:56.133049 [INFO] greenup_bsp:Gre  :: RX <- CC:12
+2026-12-22 14:54:56.133243 [INFO] greenup_bsp:Gre  :: RX <- State:C
+2026-12-22 14:54:56.436666 [INFO] greenup_bsp:Gre  :: RX <- CC:12
+2026-12-22 14:54:58.929930 [INFO] greenup_bsp:Gre  :: RX <- State:E
+2026-12-22 14:54:58.934749 [INFO] evse_manager_1:  :: IEC allow_power_on requested: true (reason FullPowerCharging)
+2026-12-22 14:54:58.935023 [INFO] evse_manager_1:  :: IEC allow_power_on forwarded to BSP: true
+2026-12-22 14:54:58.979176 [INFO] greenup_bsp:Gre  :: TX -> CAUOK
+2026-12-22 14:54:58.994193 [INFO] greenup_bsp:Gre  :: RX <- CAU:1
+2026-12-22 14:55:20.408569 [INFO] greenup_bsp:Gre  :: RX <- CPh:Mono
+2026-12-22 14:56:20.401322 [INFO] greenup_bsp:Gre  :: RX <- CPh:Mono
+2026-12-22 14:56:20.481960 [INFO] greenup_bsp:Gre  :: RX <- State:I
+2026-12-22 14:56:20.486121 [INFO] evse_manager_1:  :: IEC allow_power_on forwarded to BSP: false
+2026-12-22 14:56:20.579330 [INFO] greenup_bsp:Gre  :: TX -> CAUNOK
+2026-12-22 14:56:20.594118 [INFO] greenup_bsp:Gre  :: RX <- CAU:0
+2026-12-22 14:56:20.618453 [INFO] greenup_bsp:Gre  :: TX -> CAUOK
+2026-12-22 14:56:20.625552 [INFO] greenup_bsp:Gre  :: RX <- State:J
+2026-12-22 14:56:20.626150 [INFO] greenup_bsp:Gre  :: RX <- CAU:1
+2026-12-22 14:56:20.658319 [INFO] greenup_bsp:Gre  :: RX <- CC:12
+2026-12-22 14:56:20.658509 [INFO] greenup_bsp:Gre  :: RX <- State:I
+2026-12-22 14:56:25.636900 [INFO] greenup_bsp:Gre  :: TX -> CC:08
+2026-12-22 14:56:25.643588 [INFO] greenup_bsp:Gre  :: RX <- CC:08
+2026-12-22 14:56:25.643766 [INFO] greenup_bsp:Gre  :: TX -> CAUOK
+2026-12-22 14:56:25.691501 [INFO] greenup_bsp:Gre  :: RX <- CAU:1
+2026-12-22 14:56:34.350896 [INFO] evse_manager_1:  :: Received external request to stop transaction with reason Remote
+2026-12-22 14:56:34.372852 [INFO] greenup_bsp:Gre  :: TX -> CAUNOK
+2026-12-22 14:56:34.397379 [INFO] greenup_bsp:Gre  :: TX -> RFIDA:3
+2026-12-22 14:56:34.402156 [INFO] greenup_bsp:Gre  :: RX <- CAU:0
+2026-12-22 14:56:34.426460 [INFO] greenup_bsp:Gre  :: TX -> CAUNOK
+2026-12-22 14:56:34.433649 [INFO] greenup_bsp:Gre  :: RX <- State:J
+2026-12-22 14:56:34.434209 [INFO] greenup_bsp:Gre  :: RX <- RFIDAF:3
+2026-12-22 14:56:34.434352 [INFO] greenup_bsp:Gre  :: RX <- WT:0:1:43:CT:0:3:1:EVplug:3089.62:0.00:
+2026-12-22 14:56:34.465172 [INFO] greenup_bsp:Gre  :: RX <- RFIDAF:2
+2026-12-22 14:56:34.602948 [INFO] ocpp:OCPPmulti   :: Transaction stopped at OCPP1.6 connector: 1, session_id: 42acff05-d168-49dd-a245-70d25ed23b2c
+2026-12-22 14:56:34.606334 [INFO] ocpp:OCPPmulti   :: Clearing ChargingProfile with id: 1
+2026-12-22 14:56:34.610133 [INFO] greenup_bsp:Gre  :: RX <- State:A
+2026-12-22 14:56:34.656826 [INFO] greenup_bsp:Gre  :: RX <- CAU:0
+2026-12-22 14:56:34.705869 [INFO] greenup_bsp:Gre  :: RX <- OCPPStatus:Preparing-T2S
+2026-12-22 14:56:34.862250 [INFO] evse_manager_1:  :: All errors cleared
+2026-12-22 14:56:34.862525 [INFO] evse_manager_1:  :: All errors cleared
+2026-12-22 14:56:34.911185 [WARN] evse_manager_1: void module::Charger::run_state_machine() :: PP ampacity is zero, still waiting for BSP to report it...
+2026-12-22 14:56:34.912940 [INFO] auth:Auth        :: Plug In event for evse#1, starting auth
+2026-12-22 14:57:32.126912 [INFO] greenup_bsp:Gre  :: RX <- OCPPStatus:Available
+2026-12-22 14:57:32.394532 [INFO] evse_manager_1:  :: All errors cleared
+2026-12-22 14:57:32.394815 [INFO] evse_manager_1:  :: All errors cleared
+2026-12-22 14:57:37.593414 [INFO] greenup_bsp:Gre  :: RX <- OCPPStatus:Preparing-T2S
+2026-12-22 14:57:37.643113 [WARN] evse_manager_1: void module::Charger::run_state_machine() :: PP ampacity is zero, still waiting for BSP to report it...
+2026-12-22 14:57:37.644988 [INFO] auth:Auth        :: Plug In event for evse#1, starting auth
+2026-12-22 14:58:23.507393 [INFO] auth:Auth        :: Received new token: {
+    "authorization_type": "OCPP",
+    "connectors": [
+        1
+    ],
+    "id_token": {
+        "type": "Central",
+        "value": "[redacted] hash: 410BDEFFD262F847"
+    },
+    "prevalidated": false
+}
+2026-12-22 14:58:23.533035 [INFO] greenup_bsp:Gre  :: TX -> RFIDIdLP:TEST_TAG
+2026-12-22 14:58:23.557448 [INFO] greenup_bsp:Gre  :: TX -> RFIDA:5
+2026-12-22 14:58:23.562849 [INFO] auth:Auth        :: Providing authorization to evse#1
+2026-12-22 14:58:23.581832 [INFO] greenup_bsp:Gre  :: TX -> RFIDA:1
+2026-12-22 14:58:23.584037 [INFO] greenup_bsp:Gre  :: RX <- RFIDIdLP:TEST_TAG
+2026-12-22 14:58:23.584217 [INFO] greenup_bsp:Gre  :: TX -> RFIDId:TEST_TAG
+2026-12-22 14:58:23.628001 [INFO] auth:Auth        :: Result for token: [redacted] hash: 410BDEFFD262F847: USED_TO_START_TRANSACTION
+2026-12-22 14:58:23.633109 [INFO] greenup_bsp:Gre  :: RX <- RFIDA:5
+2026-12-22 14:58:23.696103 [INFO] greenup_bsp:Gre  :: RX <- RFIDA:1
+2026-12-22 14:58:24.463348 [INFO] greenup_bsp:Gre  :: RX <- State:B
+2026-12-22 14:58:24.464004 [INFO] greenup_bsp:Gre  :: RX <- RFIDId:TEST_TAG
+2026-12-22 14:58:24.591865 [INFO] greenup_bsp:Gre  :: RX <- CCCa:32
+2026-12-22 14:58:24.607002 [INFO] greenup_bsp:Gre  :: RX <- CCS:32
+2026-12-22 14:58:24.607185 [INFO] greenup_bsp:Gre  :: RX <- SBF:1
+2026-12-22 14:58:24.607256 [INFO] greenup_bsp:Gre  :: RX <- Start
+2026-12-22 14:58:24.607318 [INFO] greenup_bsp:Gre  :: RX <- State:B
+2026-12-22 14:58:24.776580 [INFO] greenup_bsp:Gre  :: TX -> CC:32
+2026-12-22 14:58:24.800944 [INFO] greenup_bsp:Gre  :: TX -> CAUOK
+2026-12-22 14:58:24.814874 [INFO] greenup_bsp:Gre  :: RX <- CC:32
+2026-12-22 14:58:24.879106 [INFO] greenup_bsp:Gre  :: RX <- CAU:1
+2026-12-22 14:58:24.910604 [INFO] greenup_bsp:Gre  :: RX <- CC:32
+2026-12-22 14:58:24.910784 [INFO] greenup_bsp:Gre  :: RX <- State:C
+2026-12-22 14:58:54.751934 [INFO] greenup_bsp:Gre  :: TX -> CAUNOK
+2026-12-22 14:58:54.765873 [INFO] greenup_bsp:Gre  :: RX <- CAU:0
+2026-12-22 14:58:54.766070 [INFO] greenup_bsp:Gre  :: RX <- State:B
+2026-12-22 14:58:58.806757 [INFO] greenup_bsp:Gre  :: TX -> CAUNOK
+2026-12-22 14:58:58.872989 [INFO] greenup_bsp:Gre  :: RX <- CAU:0
+2026-12-22 14:58:59.548119 [INFO] greenup_bsp:Gre  :: TX -> CAUOK
+2026-12-22 14:58:59.576021 [INFO] greenup_bsp:Gre  :: RX <- CAU:1
+2026-12-22 14:58:59.608785 [INFO] greenup_bsp:Gre  :: RX <- CC:32
+2026-12-22 14:58:59.609084 [INFO] greenup_bsp:Gre  :: RX <- State:C
+2026-12-22 14:59:00.019406 [INFO] greenup_bsp:Gre  :: TX -> CAUOK
+2026-12-22 14:59:00.072348 [INFO] greenup_bsp:Gre  :: RX <- CAU:1
+2026-12-22 14:59:10.810530 [INFO] greenup_bsp:Gre  :: TX -> CC:08
+2026-12-22 14:59:10.834893 [INFO] greenup_bsp:Gre  :: TX -> CAUOK
+2026-12-22 14:59:10.841687 [INFO] greenup_bsp:Gre  :: RX <- CC:08
+2026-12-22 14:59:10.873183 [INFO] greenup_bsp:Gre  :: RX <- CAU:1
+2026-12-22 14:59:10.969370 [INFO] evse_manager_1:  :: Received external request to stop transaction with reason UnlockCommand
+2026-12-22 14:59:10.993923 [INFO] greenup_bsp:Gre  :: TX -> Unlock
+2026-12-22 14:59:11.018291 [INFO] greenup_bsp:Gre  :: TX -> Unlock
+2026-12-22 14:59:11.066794 [INFO] greenup_bsp:Gre  :: TX -> CAUNOK
+2026-12-22 14:59:11.161659 [INFO] greenup_bsp:Gre  :: RX <- Unlock
+2026-12-22 14:59:11.161867 [INFO] greenup_bsp:Gre  :: RX <- State:A
+2026-12-22 14:59:11.162657 [INFO] greenup_bsp:Gre  :: RX <- RFIDAF:3
+2026-12-22 14:59:11.209583 [INFO] greenup_bsp:Gre  :: RX <- OCPPStatus:Preparing-T2S
+2026-12-22 14:59:11.210049 [INFO] greenup_bsp:Gre  :: RX <- RFIDAF:3
+2026-12-22 14:59:11.272553 [INFO] greenup_bsp:Gre  :: RX <- CAU:0
+2026-12-22 14:59:11.288193 [INFO] ocpp:OCPPmulti   :: Transaction stopped at OCPP1.6 connector: 1, session_id: e5066845-6e00-47e5-81e1-504b93788b4b
+2026-12-22 14:59:11.502334 [INFO] evse_manager_1:  :: All errors cleared
+2026-12-22 14:59:11.502584 [INFO] evse_manager_1:  :: All errors cleared
+2026-12-22 14:59:11.547141 [WARN] evse_manager_1: void module::Charger::run_state_machine() :: PP ampacity is zero, still waiting for BSP to report it...
+2026-12-22 14:59:11.549944 [INFO] auth:Auth        :: Plug In event for evse#1, starting auth
+2026-12-22 14:59:55.527343 [INFO] greenup_bsp:Gre  :: RX <- OCPPStatus:Available
+2026-12-22 14:59:55.738289 [INFO] evse_manager_1:  :: All errors cleared
+2026-12-22 14:59:55.738544 [INFO] evse_manager_1:  :: All errors cleared
+2026-12-22 15:00:57.603282 [INFO] evse_manager_1:  :: Received enable/disable request for connector 0 with source CSMS and state Disable
+2026-12-22 15:00:57.607136 [INFO] greenup_bsp:Gre  :: TX -> CAUNOK
+2026-12-22 15:00:57.630488 [INFO] greenup_bsp:Gre  :: RX <- CAU:0
+2026-12-22 15:00:57.654834 [INFO] greenup_bsp:Gre  :: TX -> CAUNOK
+2026-12-22 15:00:57.679225 [INFO] greenup_bsp:Gre  :: TX -> T2CNOK
+2026-12-22 15:00:57.709866 [INFO] greenup_bsp:Gre  :: RX <- CAU:0
+2026-12-22 15:00:57.790496 [INFO] greenup_bsp:Gre  :: RX <- T2C:0
+2026-12-22 15:01:04.406336 [INFO] evse_manager_1:  :: Received enable/disable request for connector 0 with source CSMS and state Enable
+2026-12-22 15:01:04.412649 [INFO] greenup_bsp:Gre  :: TX -> T2COK
+2026-12-22 15:01:04.469166 [INFO] greenup_bsp:Gre  :: RX <- T2C:1
+2026-12-22 15:01:04.494462 [INFO] evse_manager_1:  :: All errors cleared
+2026-12-22 15:01:04.494726 [INFO] evse_manager_1:  :: All errors cleared
+2026-12-22 15:04:07.997649 [ERRO] greenup_bsp:Gre void Everest::error::ErrorManagerImpl::raise_error(const Everest::error::Error&) :: Error raised, type: evse_board_support/CommunicationFault, sub_type: , message: Serial link lost or ATmega rebooted
+2026-12-22 15:04:07.998287 [ERRO] greenup_bsp:Gre void Everest::error::ErrorManagerImpl::raise_error(const Everest::error::Error&) :: Error raised, type: powermeter/CommunicationFault, sub_type: , message: Serial link lost or ATmega rebooted
+2026-12-22 15:04:08.000789 [ERRO] evse_manager_1: void Everest::error::ErrorManagerImpl::raise_error(const Everest::error::Error&) :: Error raised, type: evse_manager/Inoperative, sub_type: , message: evse_board_support/CommunicationFault
+2026-12-22 15:04:08.003465 [INFO] evse_manager_1:  :: Cleared error of type evse_manager/Inoperative with sub_type
+2026-12-22 15:04:08.006584 [ERRO] evse_manager_1: void Everest::error::ErrorManagerImpl::raise_error(const Everest::error::Error&) :: Error raised, type: evse_manager/Inoperative, sub_type: , message: evse_board_support/CommunicationFault
+2026-12-22 15:04:15.797191 [INFO] greenup_bsp:Gre  :: Connected to Green'up ATmega2560 on /dev/ttyUSB0 (SW=V00.11.91, Ref=058001, SN=015184, Side=right, CCS=32A, FM=6, State=A)
+2026-12-22 15:04:15.797952 [INFO] greenup_bsp:Gre  :: Cleared error of type evse_board_support/CommunicationFault with sub_type
+2026-12-22 15:04:15.798309 [INFO] greenup_bsp:Gre  :: Cleared error of type powermeter/CommunicationFault with sub_type
+2026-12-22 15:04:15.800760 [INFO] evse_manager_1:  :: Cleared error of type evse_manager/Inoperative with sub_type
+2026-12-22 15:04:15.802031 [ERRO] evse_manager_1: void Everest::error::ErrorManagerImpl::raise_error(const Everest::error::Error&) :: Error raised, type: evse_manager/Inoperative, sub_type: , message: powermeter/CommunicationFault
+2026-12-22 15:04:15.803013 [INFO] evse_manager_1:  :: Cleared error of type evse_manager/Inoperative with sub_type
+2026-12-22 15:04:15.803299 [INFO] evse_manager_1:  :: All errors cleared
+2026-12-22 15:04:16.009845 [INFO] evse_manager_1:  :: All errors cleared
+2026-12-22 15:04:16.010022 [INFO] evse_manager_1:  :: All errors cleared
+2026-12-22 15:05:25.751363 [INFO] ocpp:OCPPmulti   :: Client closed, was not requested internally, attempting reconnection
+2026-12-22 15:05:25.751596 [ERRO] ocpp:OCPPmulti  void ocpp::WebsocketLibwebsockets::on_conn_fail(ocpp::ConnectionData*) :: OCPP client connection to server failed
+2026-12-22 15:05:25.762958 [INFO] ocpp:OCPPmulti   :: Connection not successful, attempting internal reconnect in: 9000ms
+2026-12-22 15:05:34.771766 [INFO] ocpp:OCPPmulti   :: Attempting reconnect after a wait of: 9000ms
+2026-12-22 15:05:34.886920 [INFO] ocpp:OCPPmulti   :: LWS connect with info port: [9000] address: [192.168.1.253] path: [/GREENUP_058001] protocol: [ocpp1.6] security profile: [0]
+2026-12-22 15:05:46.242333 [INFO] ocpp:OCPPmulti   :: OCPP client successfully connected to server with version: ocpp1.6
+2026-12-22 15:05:46.245284 [WARN] ocpp:OCPPmulti  virtual void ocpp::v16::ChargePointConfigurationConnectivity::set_security_ctrl_identity(const std::string&, const std::string&) :: OCPP 1.6 does not support setting identity, ignoring
+
+
+
+[2026-12-22 18:08:12.015295] [0x0000007f83ab9020] [info]    Manager state transition: Idle -> Initializing
+2026-12-22 18:08:12.023697 [INFO] manager          ::   ________      __                _
+2026-12-22 18:08:12.023916 [INFO] manager          ::  |  ____\ \    / /               | |
+2026-12-22 18:08:12.023966 [INFO] manager          ::  | |__   \ \  / /__ _ __ ___  ___| |_
+2026-12-22 18:08:12.024003 [INFO] manager          ::  |  __|   \ \/ / _ \ '__/ _ \/ __| __|
+2026-12-22 18:08:12.024041 [INFO] manager          ::  | |____   \  /  __/ | |  __/\__ \ |_
+2026-12-22 18:08:12.024078 [INFO] manager          ::  |______|   \/ \___|_|  \___||___/\__|
+2026-12-22 18:08:12.024113 [INFO] manager          ::
+2026-12-22 18:08:12.024143 [INFO] manager          :: everest-framework 0.25.0-dev testival/charin-09-2026-blomberg-fixes-1
+2026-12-22 18:08:12.024176 [INFO] manager          :: greenup-everest 0.1.0-dev main@fb50f30
+2026-12-22 18:08:12.024224 [INFO] manager          ::
+2026-12-22 18:08:12.024255 [INFO] manager          :: Using MQTT broker localhost:1883
+2026-12-22 18:08:12.026038 [INFO] manager          :: Migration files to apply:
+2026-12-22 18:08:12.026171 [INFO] manager          :: Migration file [up] version 1, path: /opt/everest/share/everest/migrations/1_up-initial.sql
+2026-12-22 18:08:12.026240 [INFO] manager          :: Migration file [up] version 2, path: /opt/everest/share/everest/migrations/2_up-forward-exceptions.sql
+2026-12-22 18:08:12.026278 [INFO] manager          :: Migration file [up] version 3, path: /opt/everest/share/everest/migrations/3_up-access_config.sql
+2026-12-22 18:08:12.026314 [INFO] manager          :: Migration file [up] version 4, path: /opt/everest/share/everest/migrations/4_up-multi_config.sql
+2026-12-22 18:08:12.057569 [INFO] manager          :: Database not initialized or not valid, seeding from YAML config file: "/opt/everest/etc/everest/config-greenup-pro-single.yaml"
+2026-12-22 18:08:12.083459 [INFO] manager          :: Loading config file at: /opt/everest/etc/everest/config-greenup-pro-single.yaml
+2026-12-22 18:08:12.244240 [INFO] manager          :: Module configs written to database successfully
+2026-12-22 18:08:12.283128 [INFO] manager          :: Loading module configs from pre-loaded database configuration
+2026-12-22 18:08:12.452078 [INFO] manager          :: Loading module configs from pre-loaded database configuration
+2026-12-22 18:08:12.612125 [INFO] manager          :: Loading module configs from pre-loaded database configuration
+2026-12-22 18:08:12.739184 [INFO] manager          :: Config loading completed in 153ms
+2026-12-22 18:08:12.739631 [INFO] manager          :: Manager state transition: Initializing -> StartingModules
+2026-12-22 18:08:12.739937 [INFO] manager          :: Starting 11 modules
+2026-12-22 18:08:14.407257 [INFO] evse_1_ocpp_sin  :: Module evse_1_ocpp_sink initialized [1596ms]
+2026-12-22 18:08:14.451648 [INFO] energy_manager:  :: Module energy_manager initialized [1602ms]
+2026-12-22 18:08:14.469814 [INFO] auth:Auth        :: Module auth initialized [1618ms]
+2026-12-22 18:08:14.491796 [INFO] evse_manager_1:  :: Module evse_manager_1 initialized [1631ms]
+2026-12-22 18:08:14.493621 [INFO] evse_security:E  :: Module evse_security initialized [1657ms]
+2026-12-22 18:08:14.497170 [INFO] greenup_bsp:Gre  :: Module greenup_bsp initialized [1603ms]
+2026-12-22 18:08:14.506699 [INFO] persistent_stor  :: Module persistent_store initialized [1613ms]
+2026-12-22 18:08:14.508256 [WARN] ocpp:OCPPmulti  void module::OCPPmulti::init() :: This OCPPmulti module is currently experimental! Configuration parameters and the integration in EVerest may change without further notice
+2026-12-22 18:08:14.509818 [INFO] ocpp:OCPPmulti   :: Module ocpp initialized [1626ms]
+2026-12-22 18:08:14.513257 [INFO] grid_connection  :: Module grid_connection_point initialized [1594ms]
+2026-12-22 18:08:14.523583 [INFO] rfid_reader:Gre  :: Module rfid_reader initialized [1584ms]
+2026-12-22 18:08:14.525755 [INFO] system:System    :: Module system initialized [1599ms]
+2026-12-22 18:08:14.569774 [INFO] manager          :: Clearing retained topics published by manager during startup
+2026-12-22 18:08:14.570500 [INFO] manager          :: 🚙🚙🚙 All modules are initialized. EVerest up and running [1830ms] 🚙🚙🚙
+2026-12-22 18:08:14.570655 [INFO] manager          :: Manager state transition: StartingModules -> Running
+2026-12-22 18:08:14.573410 [WARN] evse_manager_1: void module::EvseManager::ready() :: The config `unlock_when_deauthorized` is set to true. This violates IEC61851-1:2019 D.6.5 Table D.9 line 4 and should not be used in public environments!
+2026-12-22 18:08:14.574216 [INFO] rfid_reader:Gre  :: Auto-detected GPIO chip 'gpiochip0' for Legrand V01 Wiegand-34 RFID reader
+2026-12-22 18:08:14.576641 [INFO] rfid_reader:Gre  :: Wiegand-34 GPIO reader active on /dev/gpiochip0 (D0=GPIO17, D1=GPIO18)
+2026-12-22 18:08:14.671685 [WARN] auth:Auth       void module::ReservationHandler::load_reservations() :: Can not load reservations because no storage was configured.
+2026-12-22 18:08:16.008296 [INFO] greenup_bsp:Gre  :: Connected to Green'up ATmega2560 on /dev/ttyUSB0 (SW=V00.11.91, Ref=058001, SN=015184, Side=right, CCS=32A, FM=6, State=A)
+2026-12-22 18:08:16.013268 [INFO] evse_manager_1:  :: Ignoring BSP Event, BSP is not enabled yet.
+2026-12-22 18:08:16.013737 [INFO] evse_manager_1:  :: Ignoring BSP Event, BSP is not enabled yet.
+2026-12-22 18:08:16.102273 [INFO] evse_manager_1:  :: Cleaning up any other transaction on start up
+2026-12-22 18:08:16.192329 [INFO] ocpp:OCPPmulti   :: All EVSE ready. Starting OCPP service
+2026-12-22 18:08:16.282804 [INFO] ocpp:OCPPmulti   :: Configuration
+2026-12-22 18:08:16.282983 [INFO] ocpp:OCPPmulti   :: Share path:                         "/opt/everest/share/everest/modules"
+2026-12-22 18:08:16.283130 [INFO] ocpp:OCPPmulti   :: v16 config path:                    "/opt/everest/etc/everest/ocpp-16-config.json"
+2026-12-22 18:08:16.283263 [INFO] ocpp:OCPPmulti   :: v16 database path:                  "/tmp/ocpp_1_6_charge_point"
+2026-12-22 18:08:16.283349 [INFO] ocpp:OCPPmulti   :: v16 user config path:               "/opt/everest/share/everest/modules/OCPP/user_config.json"
+2026-12-22 18:08:16.283436 [INFO] ocpp:OCPPmulti   :: v2 core database path:              "/tmp/ocpp201"
+2026-12-22 18:08:16.283625 [INFO] ocpp:OCPPmulti   :: v2 device model config path:        "/opt/everest/share/everest/modules/OCPP201/component_config"
+2026-12-22 18:08:16.283743 [INFO] ocpp:OCPPmulti   :: v2 device model migration path:     "/opt/everest/share/everest/modules/OCPP201/device_model_migrations"
+2026-12-22 18:08:16.283866 [INFO] ocpp:OCPPmulti   :: v2 device model database path:      "/opt/everest/share/everest/modules/OCPP201/device_model_storage.db"
+2026-12-22 18:08:16.283956 [INFO] ocpp:OCPPmulti   :: EVerest device model database path: "/opt/everest/share/everest/modules/OCPP201/everest_device_model_storage.db"
+2026-12-22 18:08:16.507071 [INFO] ocpp:OCPPmulti   :: No DER controller for EVSE 1: no grid_support connection
+2026-12-22 18:08:16.549599 [INFO] ocpp:OCPPmulti   :: Established connection to device model database: "/opt/everest/share/everest/modules/OCPP201/everest_device_model_storage.db"
+2026-12-22 18:08:16.606049 [INFO] ocpp:OCPPmulti   :: Database file "/opt/everest/share/everest/modules/OCPP201/everest_device_model_storage.db" is already closed
+2026-12-22 18:08:16.609826 [INFO] ocpp:OCPPmulti   :: Database file "/opt/everest/share/everest/modules/OCPP201/device_model_storage.db" is already closed
+2026-12-22 18:08:16.610023 [INFO] ocpp:OCPPmulti   :: Legacy OCPP1.6 config migration is enabled but the device model database is already initialized; skipping the one-time migration.
+2026-12-22 18:08:16.610087 [INFO] ocpp:OCPPmulti   :: Updating device model database from component configs.
+2026-12-22 18:08:16.722091 [INFO] ocpp:OCPPmulti   :: Established connection to device model database: "/opt/everest/share/everest/modules/OCPP201/device_model_storage.db"
+2026-12-22 18:08:16.815413 [INFO] ocpp:OCPPmulti   :: Successfully retrieved Device Model from DeviceModelStorage
+2026-12-22 18:08:16.853225 [INFO] ocpp:OCPPmulti   :: Successfully retrieved Device Model from DeviceModelStorage
+2026-12-22 18:08:16.886793 [INFO] ocpp:OCPPmulti   :: Successfully retrieved Device Model from DeviceModelStorage
+2026-12-22 18:08:16.983420 [INFO] ocpp:OCPPmulti   :: Successfully retrieved Device Model from DeviceModelStorage
+2026-12-22 18:08:17.023194 [INFO] ocpp:OCPPmulti   :: OCPP 1.6 device model integrity check passed.
+2026-12-22 18:08:17.041399 [INFO] ocpp:OCPPmulti   :: Found 0 charging profile(s) in the database
+2026-12-22 18:08:17.565907 [INFO] evse_manager_1:  :: Received enable/disable request for connector 0 with source CSMS and state Enable
+2026-12-22 18:08:17.616751 [INFO] ocpp:OCPPmulti   :: Security Event in OCPP occurred: StartupOfTheDevice
+2026-12-22 18:08:17.617103 [INFO] ocpp:OCPPmulti   :: Processing queued meter value for evse_id: 1
+2026-12-22 18:08:17.618031 [INFO] ocpp:OCPPmulti   :: OCPP started
+2026-12-22 18:08:17.661987 [INFO] evse_manager_1:  :: Received external ready to start charging command.
+2026-12-22 18:08:17.662869 [INFO] evse_manager_1:  :: 🌀🌀🌀 Ready to start charging 🌀🌀🌀
+2026-12-22 18:08:17.672694 [INFO] greenup_bsp:Gre  :: TX -> T2COK
+2026-12-22 18:08:17.707523 [INFO] ocpp:OCPPmulti   :: EVSE 1 ready.
+2026-12-22 18:08:17.719219 [INFO] greenup_bsp:Gre  :: RX <- T2C:1
+2026-12-22 18:08:17.726587 [WARN] ocpp:OCPPmulti  void ocpp::ConnectivityManager::try_connect_websocket() :: Using insecure security profile 0 without authentication
+2026-12-22 18:08:17.726764 [INFO] ocpp:OCPPmulti   :: Open websocket with NetworkConfigurationPriority: 1 which is configurationSlot 1
+2026-12-22 18:08:17.727518 [INFO] ocpp:OCPPmulti   :: Starting connection attempts to uri: ws://192.168.1.253:9000/GREENUP_058001 with security-profile 0
+2026-12-22 18:08:17.759325 [INFO] auth:Auth        :: Plug In event for evse#1, starting auth
+2026-12-22 18:08:17.815600 [INFO] ocpp:OCPPmulti   :: LWS connect with info port: [9000] address: [192.168.1.253] path: [/GREENUP_058001] protocol: [ocpp1.6] security profile: [0]
+2026-12-22 18:08:17.825941 [INFO] ocpp:OCPPmulti   :: OCPP client successfully connected to server with version: ocpp1.6
+2026-12-22 18:08:17.827884 [WARN] ocpp:OCPPmulti  virtual void ocpp::v16::ChargePointConfigurationConnectivity::set_security_ctrl_identity(const std::string&, const std::string&) :: OCPP 1.6 does not support setting identity, ignoring

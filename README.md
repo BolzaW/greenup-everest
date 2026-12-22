@@ -42,6 +42,24 @@ It provides two native EVerest C++17 modules:
 
 ---
 
+## Features
+
+- **Dedicated ATmega2560 OCPP mode (`FM:6`)** supervision with fail-closed behavior (`CAU = 0` at boot).
+- **OCPP protocol support** (OCPP 1.6J / 2.0.1 via EVerest `OCPPmulti`).
+- **Dynamic charging control** (Smart Charging current modulation, pause at `0 A`, and resume).
+- **RFID badge management** (`GreenupRfidReader` supporting Legrand V02 USB CDC and V01 Wiegand-34 GPIO readers).
+- **Optional RFID operation** — works cleanly on stations without a physical RFID reader (e.g., `RemoteStartTransaction`).
+- **Modbus MID RS485 metering** support (plus building/head DLM meter integration and fallback current integration).
+- **Dual-point (2-side) station support** with automatic USB discovery and `right`/`left` board matching.
+- **Auxiliary domestic socket (2P+T / Schuko) support** with hardware Type 2S preemption.
+- **Single-phase and three-phase station support** (with hardware auto-detection via `Reference?`).
+
+> **Out of scope:** Legrand's *direct charging* and *external signal* operating modes are **not** managed by this project. If you are looking for simple local control or home automation (Home Assistant, MQTT, REST API, EVCC without OCPP), consider using [`greenup-link`](https://github.com/BolzaW/greenup-link) instead.
+
+For the complete list of supported station models and ATmega2560 firmware versions, see [docs/COMPATIBLE_HARDWARE.md](docs/COMPATIBLE_HARDWARE.md).
+
+---
+
 ## Design Choices
 
 - **100% stock official firmware (`V01.X.X`)**: Designed to operate directly on unmodified Legrand ATmega2560 firmware with zero custom firmware requirement.
@@ -187,7 +205,7 @@ sudo ldconfig
 
 ### 3. Pick & Tune Your Configuration
 
-Three ready-to-use EVerest configurations are provided in [`config/`](config/):
+Three ready-to-use EVerest configurations are provided in [`config/`](config/) (see [docs/COMPATIBLE_HARDWARE.md](docs/COMPATIBLE_HARDWARE.md) for which model maps to each file):
 
 | Config file | Station topology |
 | :--- | :--- |

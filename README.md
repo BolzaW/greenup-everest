@@ -23,6 +23,8 @@ While building `greenup-link`, I learned Legrand's internal USB serial protocol 
 
 For **condominiums (HOAs) and businesses** relying on **OCPP**, **Modbus MID metering**, and **RFID access control**, a lightweight home-automation gateway is not enough: keeping these stations alive long-term calls for a solid, professional-grade stack. That is why I turned to [**EVerest**](https://github.com/EVerest/everest-core) and wrote this dedicated native driver.
 
+If you own a Legrand Green'up Premium charging station, your SD card has failed, or you simply want a cleaner, long-lasting software solution, this project is made for you — check if your model and firmware are supported in the [Hardware Compatibility Matrix](docs/COMPATIBLE_HARDWARE.md).
+
 ---
 
 ## Overview
@@ -44,6 +46,8 @@ It provides two native EVerest C++17 modules:
 
 ## Features
 
+`greenup-everest` exposes the OCPP, metering, and load-management capabilities of Legrand Green'up Premium stations within EVerest:
+
 - **Dedicated ATmega2560 OCPP mode (`FM:6`)** supervision with fail-closed behavior (`CAU = 0` at boot).
 - **OCPP protocol support** (OCPP 1.6J / 2.0.1 via EVerest `OCPPmulti`).
 - **Dynamic charging control** (Smart Charging current modulation, pause at `0 A`, and resume).
@@ -55,8 +59,6 @@ It provides two native EVerest C++17 modules:
 - **Single-phase and three-phase station support** (with hardware auto-detection via `Reference?`).
 
 > **Out of scope:** Legrand's *direct charging* and *external signal* operating modes are **not** managed by this project. If you are looking for simple local control or home automation (Home Assistant, MQTT, REST API, EVCC without OCPP), consider using [`greenup-link`](https://github.com/BolzaW/greenup-link) instead.
-
-For the complete list of supported station models and ATmega2560 firmware versions, see [docs/COMPATIBLE_HARDWARE.md](docs/COMPATIBLE_HARDWARE.md).
 
 ---
 

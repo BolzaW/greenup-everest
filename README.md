@@ -15,9 +15,19 @@ Native **C++17** hardware driver modules for [**EVerest**](https://github.com/EV
 
 ---
 
+## Why This Project?
+
+This project started when I wanted to integrate my own Legrand Green'up Premium charger into home automation through [`greenup-link`](https://github.com/BolzaW/greenup-link), because Legrand's stock software stack fell short of my needs (no local API, no MQTT, and a buggy OCPP implementation).
+
+While building `greenup-link`, I learned Legrand's internal USB serial protocol and ended up analyzing the firmware running on the charger's ATmega2560 power board. That deeper look made something clear: the official **Legrand 059056 communication kit** (which is based on a Raspberry Pi) is surprisingly fragile in production — its SD card has a limited lifespan, and the stock software stack piles up bugs and heavy disk writes that only accelerate wear.
+
+For **condominiums (HOAs) and businesses** relying on **OCPP**, **Modbus MID metering**, and **RFID access control**, a lightweight home-automation gateway is not enough: keeping these stations alive long-term calls for a solid, professional-grade stack. That is why I turned to [**EVerest**](https://github.com/EVerest/everest-core) and wrote this dedicated native driver.
+
+---
+
 ## Overview
 
-`greenup-everest` turns a Raspberry Pi connected to the internal USB serial bus of a Legrand Green'up Premium charger into a full **EVerest** charge point supporting **OCPP 1.6J / 2.0.1**, **Smart Charging**, **RFID**, **MID RS485 metering**, **Dynamic Load Management (DLM)**, **single- and dual-point stations**, and optional **domestic 2P+T (Schuko) sockets**.
+`greenup-everest` turns the **Legrand 059056 communication kit** (a Raspberry Pi connected to the internal USB serial bus of a Legrand Green'up Premium charger) into a full **EVerest** charge point supporting **OCPP 1.6J / 2.0.1**, **Smart Charging**, **RFID**, **MID RS485 metering**, **Dynamic Load Management (DLM)**, **single- and dual-point stations**, and optional **domestic 2P+T (Schuko) sockets**.
 
 It provides two native EVerest C++17 modules:
 
@@ -60,7 +70,7 @@ It provides two native EVerest C++17 modules:
 - **Automated tests**:
   - **51 C++ unit & PTY integration tests** (`tests/`, GoogleTest + `ctest`) covering protocol parsing, `FM:6` handshake, state machine, MID/fallback energy integration, RFID USB/Wiegand decoding, and the 5-scenario regression matrix.
   - **7 full-stack E2E tests** (`tests/e2e/`) exercising real `everest-core` + `OCPPmulti` + `EvseManager` + `Auth` + `EnergyManager` + `GreenupPremiumBSP` + `GreenupRfidReader` against `greenup-fm6-sim` and `ocpp_bench.py`.
-- **HIL validation**: Validated **14 / 14** on a real Legrand Green'up Premium `0 580 01` with a Raspberry Pi 3B+ running Debian 13 Trixie 64-bit — see [docs/TEST_PLAN_HIL_058001.md](docs/TEST_PLAN_HIL_058001.md) and archived logs in [docs/logs/hil_058001_2026-12-22.txt](docs/logs/hil_058001_2026-12-22.txt).
+- **HIL validation**: Validated **14 / 14** on a real Legrand Green'up Premium `0 580 01` with a **059056 communication kit** (Raspberry Pi 3B+) running Debian 13 Trixie 64-bit — see [docs/TEST_PLAN_HIL_058001.md](docs/TEST_PLAN_HIL_058001.md) and archived logs in [docs/logs/hil_058001_2026-12-22.txt](docs/logs/hil_058001_2026-12-22.txt).
 
 ---
 
@@ -89,9 +99,9 @@ GREENUP_SIM_BIN="$PWD/build/tools/greenup-fm6-sim/greenup-fm6-sim" \
   python3 -m unittest discover -s tests/e2e -p 'test_*.py' -v
 ```
 
-### 2. Cross-Compiling for Raspberry Pi 64-bit (`aarch64`, Debian 13 Trixie)
+### 2. Cross-Compiling for the 059056 Communication Kit (`aarch64`, Debian 13 Trixie)
 
-Cross-compiling natively on `x86_64` with `aarch64-linux-gnu-g++` and `ccache` is far faster than compiling on a Raspberry Pi 3B+ or using QEMU emulation.
+Cross-compiling natively on `x86_64` with `aarch64-linux-gnu-g++` and `ccache` is far faster than compiling directly on the 059056 communication kit (Raspberry Pi 3B+) or using QEMU emulation.
 
 1. **Install cross-build tools on the host** (Ubuntu / Debian / WSL2):
    ```bash
@@ -146,7 +156,7 @@ Cross-compiling natively on `x86_64` with `aarch64-linux-gnu-g++` and `ccache` i
 
 ---
 
-## How to Deploy at Home (Raspberry Pi 64-bit)
+## How to Deploy on the 059056 Communication Kit (64-bit)
 
 ### 1. Package & Transfer the Build
 ```bash
@@ -154,10 +164,10 @@ cp config/config-greenup-pro-*.yaml config/ocpp-16-config.json \
   /path/to/everest-core/build-arm64/dist/etc/everest/
 
 tar -C /path/to/everest-core/build-arm64/dist -czf everest-greenup-trixie-arm64.tar.gz .
-scp everest-greenup-trixie-arm64.tar.gz pi@<RPI_IP>:/tmp/
+scp everest-greenup-trixie-arm64.tar.gz pi@<KIT_IP>:/tmp/
 ```
 
-### 2. Install Runtime Dependencies on the Raspberry Pi (Debian 13 Trixie)
+### 2. Install Runtime Dependencies on the 059056 Communication Kit (Debian 13 Trixie)
 ```bash
 sudo apt update && sudo apt install -y \
   mosquitto libboost-filesystem1.83.0 libboost-log1.83.0 \

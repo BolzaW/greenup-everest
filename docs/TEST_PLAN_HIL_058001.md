@@ -73,8 +73,6 @@ cmake --install /path/to/greenup-everest-build \
   --prefix /path/to/everest-core/build-arm64/dist
 ```
 
-*(See [CROSS_COMPILE_ARM64_TRIXIE.md](CROSS_COMPILE_ARM64_TRIXIE.md) for measured build times, `ccache` tips, and lessons learned.)*
-
 ### 2.3 Package & Transfer to the Raspberry Pi
 ```bash
 cp config/config-greenup-pro-*.yaml config/ocpp-16-config.json \

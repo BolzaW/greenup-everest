@@ -2,83 +2,229 @@
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-Driver natif **EVerest** (**C++17**, licence **Apache 2.0**) pour les bornes de recharge **Legrand Green'up Premium**, conçu pour les déploiements **professionnels, tertiaires, parcs d'entreprise et Advenir** sur **firmware ATmega2560 constructeur non modifié (`V01.X.X`)**.
+Native **C++17** hardware driver modules for [**EVerest**](https://github.com/EVerest/everest-core) supporting **Legrand Green'up Premium** EV charging stations, licensed under **Apache 2.0**.
 
-## Objectif
+> [!CAUTION]
+> ### Electrical Safety Warning & Disclaimer
+>
+> **Mains Voltage Danger (230 V / 400 V — up to 32 A):**
+> Lethal electrical currents are present inside the charging station. Any physical intervention, opening of the enclosure, or internal USB/GPIO wiring **MUST be performed with the upstream circuit breaker switched OFF** and absence of voltage verified.
+>
+> **Disclaimer & Trademarks:**
+> `greenup-everest` is an independent open-source community project provided **"AS IS"** under the [Apache 2.0 License](LICENSE), without warranty of any kind. It is **not affiliated with, sponsored by, or endorsed by Legrand**. "Legrand" and "Green'up" are registered trademarks of their respective owners, referenced solely to identify hardware compatibility.
 
-Remplacer la pile logicielle historique du Kit de Communication Legrand (`059056` / Raspberry Pi) par une intégration **EVerest** moderne, sécurisée et open-source, tout en conservant l'intégralité des fonctionnalités professionnelles d'origine de la borne :
+---
 
-- **Supervision OCPP 1.6J / 2.0.1 native** en mode matériel **`FM:6` (*fail-closed*)** :
-  - Démarrage sécurisé hors autorisation (`CAU = 0`), zéro écriture EEPROM en session ;
-  - Désactivation automatique du Bluetooth (`BTNOK`) ;
-  - Anti-contournement par le bouton de façade ;
-  - Anti-séquestration du câble Type 2 avant autorisation OCPP/badge (`OCPPStatus:Preparing-T2S` avec `RFIDEOK` + `RFIDUMOK` toujours actifs) ;
-  - Reprise à chaud au démarrage avec véhicule déjà branché (`State?` + `CP?` + `PP?` + `DOM?`, sans `OCPPPS?`).
-- **Lecteur de badges RFID Legrand natif** (`GreenupRfidReader` → `auth_token_provider`) :
-  - Support des 2 générations du KitCom officiel : **V02 USB CDC** (`/dev/ttyACM0`, `9600 8N1`) et **V01 Wiegand-34** sur GPIO Raspberry Pi (`libgpiod`, `BCM GPIO 17/18`, inversion *little-endian* 4 octets compatible `RFIDList` / OCPP), ainsi que les lecteurs DIY équivalents ;
-  - Fonctionnement sans erreur en l'absence de lecteur physique (`reader_type: auto` + démarrage distant `RemoteStartTransaction`) ;
-  - Animations lumineuses de façade pilotées sur l'ATmega (`RFIDA:0/1/3/5`, `RFIDIdLP:`, `RFIDId:`).
-- **Comptage certifié MID RS485 (`ModbusEMA:1`) & DLM bâtiment (`ModbusDLMA:1`)** :
-  - Exploitation prioritaire des trames temps réel du compteur MID RS485 (`Ener:`, `Volt:`, `Freq:`, `MP:`) avec séparation stricte des index Wh entre T2S (`powermeter`) et 2P+T (`dom_powermeter`) ;
-  - Compteur tête d'installation DLM exposé sur `grid_powermeter` (`DLMCI:`, `MP:`) ;
-  - Repli automatique monotone sur capteurs internes (`CCI: × V_nom`) en l'absence de compteur MID.
-- **Bornes simple et double point, prise T2S & prise domestique 2P+T** :
-  - Prise principale Type 2S (`board_support`, `powermeter`, `connector_lock`) ;
-  - Prise auxiliaire domestique 2P+T supervisée optionnelle (`dom_board_support`, `dom_powermeter`, préemption matérielle `T2S > 2P+T`) ;
-  - Auto-appariement Gauche / Droite (`Side:48` / `Side:49`) sur bornes doubles Métal Pro (`serial_port: auto`).
+## Overview
 
-## Architecture modulaire
+`greenup-everest` turns a Raspberry Pi connected to the internal USB serial bus of a Legrand Green'up Premium charger into a full **EVerest** charge point supporting **OCPP 1.6J / 2.0.1**, **Smart Charging**, **RFID**, **MID RS485 metering**, **Dynamic Load Management (DLM)**, **single- and dual-point stations**, and optional **domestic 2P+T (Schuko) sockets**.
 
-Le dépôt fournit deux modules natifs EVerest C++17 dans `modules/` et trois configurations prêtes à l'emploi dans `config/` :
+It provides two native EVerest C++17 modules:
 
-- **`modules/GreenupPremiumBSP`** : pilote une carte ATmega2560 (1 instance par voie série ; 2 instances en borne double) et sa bibliothèque C++17 autonome `libgreenup_driver` (`GreenupProtocol`, `GreenupSerialTransport`, `GreenupController`, `GreenupStateMapper`, `GreenupEnergyIntegrator`).
-- **`modules/GreenupRfidReader`** : pilote les lecteurs RFID V02 USB / V01 Wiegand-34 (`libgreenup_rfid`) et publie des `ProvidedIdToken` sur `auth_token_provider`.
-- **Configurations EVerest Pro (`config/`)** :
-  - [config-greenup-pro-single.yaml](config/config-greenup-pro-single.yaml) — Borne simple T2S + RFID `auto` + `OCPPmulti` 1.6J
-  - [config-greenup-pro-metal-1pt.yaml](config/config-greenup-pro-metal-1pt.yaml) — Borne Métal Pro 1 point (T2S + 2P+T `sCEE-7_7`) + RFID + `OCPPmulti` 1.6J
-  - [config-greenup-pro-dual.yaml](config/config-greenup-pro-dual.yaml) — Borne Métal Pro 2 points (`Side:49/48`) + RFID partagé + DLM `grid_powermeter` + `OCPPmulti` 1.6J
-  - [ocpp-16-config.json](config/ocpp-16-config.json) — Configuration OCPP 1.6J par défaut pour `OCPPmulti` (`Mode: Only1.6`)
+1. **`GreenupPremiumBSP`** ([module docs](modules/GreenupPremiumBSP/docs/index.rst)) — One instance per ATmega2560 power board (automatic `right` / `left` side matching on dual-point stations):
+   - `board_support` (`evse_board_support`): Type 2S Control Pilot state machine, PWM/current modulation (`CC:%02d`), contactor state, and hardware/RCD fault reporting (including 6 mA DC RDC-DD).
+   - `powermeter` (`powermeter`): prioritizes external RS485 MID meter telemetry (`Ener:`, `Volt:`, `Freq:`, `MP:`) with automatic fallback to monotonic trapezoidal energy integration from onboard current measurements (`CCI:`).
+   - `connector_lock` (`connector_lock`): motorized Type 2S lock control including OCPP `UnlockConnector`.
+   - `dom_board_support`, `dom_powermeter`, `grid_powermeter` *(optional)*: auxiliary 2P+T socket supervision (with hardware T2S preemption) and building/head DLM meter (`DLMCI:`).
+   - `auth` *(optional subscriber)*: drives the ATmega front-panel RFID LED animations (`RFIDA:5/1/0/3`) and arms the T2S lock on authorization.
+2. **`GreenupRfidReader`** ([module docs](modules/GreenupRfidReader/docs/index.rst)) — One instance per station:
+   - `token_provider` (`auth_token_provider`): auto-detects Legrand **V02 USB CDC** (`/dev/ttyACM0`, `9600 8N1`) and **V01 Wiegand-34 GPIO** (`libgpiod` v1 & v2, BCM GPIO `17`/`18`) RFID readers with configurable UID byte-order normalization and debouncing. Runs cleanly idle on stations without a physical RFID reader.
 
-## Compilation & Tests (Linux / WSL Ubuntu)
+---
 
-### Build complet (modules EVerest + simulateur `FM:6` + tests)
+## Design Choices
+
+- **100% stock official firmware (`V01.X.X`)**: Designed to operate directly on unmodified Legrand ATmega2560 firmware with zero custom firmware requirement.
+- **OCPP fail-closed mode (`FM:6`)**:
+  - Enforces `FM:6` + `RFIDEOK` + `RFIDUMOK` at handshake (`CAU = 0` at boot — no unauthenticated free charging before EVerest authorization).
+  - Disables Bluetooth (`BTNOK`) by default in supervised deployments.
+  - **Zero EEPROM wear during charging sessions**: once provisioned, all session control (`CAUOK`/`CAUNOK`, `CC:%02d`, `RFIDA:`, `RFIDId:`, `Unlock`) runs purely in RAM. Subsequent restarts issue zero EEPROM writes.
+- **Anti-sequestration before authorization**: Plugging in a Type 2 cable before authorization keeps the ATmega in `State:A` (`OCPPStatus:Preparing-T2S`) with the cable **unlocked** and reports `Preparing` (never `SuspendedEVSE`).
+- **Strict pause vs. stop distinction**:
+  - Smart Charging / DLM pause (`0 A` / `cp_state_X1`): sends `CAUNOK` only — opens the contactor while keeping the cable locked (`SuspendedEVSE`).
+  - Transaction stop (including from `State:I` / `SuspendedEV`): sends `CAUNOK` + `RFIDA:3` to release cleanly back to `State:A`.
+  - Forced unlock (`UnlockConnector`): sends `Unlock`.
+- **Hot-boot & availability resynchronization**: Queries `State?`, `CP?`, `PP?`, and `DOM?` during handshake and replays cached BSP state whenever `EvseManager` enables the connector (`enable(true)`), ensuring already-plugged vehicles are detected immediately on restart or `Inoperative -> Operative` transitions.
+- **Bootloader & link resilience**: Automatically detects STK500v2 bootloader ESC (`0x1B`), sends the exit sequence, recovers cleanly from USB disconnects without TX queue deadlocks, and keeps 1 Hz telemetry frames at `DEBUG` level to avoid log spam.
+- **Official safety current floors**: `8 A` default in single-phase (configurable down to `7 A`), `13 A` in three-phase, `16 A` fixed on domestic 2P+T.
+
+---
+
+## Built-In Simulator, OCPP Test Bench & Test Suite
+
+`greenup-everest` ships with a full Software-in-the-Loop (SIL) and Hardware-in-the-Loop (HIL) toolchain so every scenario can be tested without touching a real charger:
+
+- **`tools/greenup-fm6-sim`** — Standalone C++17 ATmega2560 `FM:6` hardware simulator over Linux PTYs (`/tmp/.../ttyUSB0`, `ttyUSB1`, `ttyACM0`) with a Unix control socket, single/dual board emulation, MID/DLM telemetry, DOM 2P+T preemption, bootloader ESC injection, and fault injection.
+- **`tools/ocpp_bench.py`** — Interactive **OCPP 1.6J CSMS test bench** written in pure Python stdlib (zero `pip` dependencies, runs on Linux/WSL and Windows). Supports `remote_start`, `remote_stop`, `limit`, `unlock`, `availability`, `trigger`, `reset`, `auth_tag`, and full JSON frame logging.
+- **`scripts/run_sim_env.sh`** — One-command launcher that spins up Mosquitto, `greenup-fm6-sim`, `everest-core` (`manager`), and `ocpp_bench.py` in an isolated workspace.
+- **Automated tests**:
+  - **51 C++ unit & PTY integration tests** (`tests/`, GoogleTest + `ctest`) covering protocol parsing, `FM:6` handshake, state machine, MID/fallback energy integration, RFID USB/Wiegand decoding, and the 5-scenario regression matrix.
+  - **7 full-stack E2E tests** (`tests/e2e/`) exercising real `everest-core` + `OCPPmulti` + `EvseManager` + `Auth` + `EnergyManager` + `GreenupPremiumBSP` + `GreenupRfidReader` against `greenup-fm6-sim` and `ocpp_bench.py`.
+- **HIL validation**: Validated **14 / 14** on a real Legrand Green'up Premium `0 580 01` with a Raspberry Pi 3B+ running Debian 13 Trixie 64-bit — see [docs/TEST_PLAN_HIL_058001.md](docs/TEST_PLAN_HIL_058001.md) and archived logs in [docs/logs/hil_058001_2026-12-22.txt](docs/logs/hil_058001_2026-12-22.txt).
+
+---
+
+## How to Build
+
+### 1. Native Linux / WSL2 Build (`x86_64`) & Tests
+
+**Prerequisites**: an installed `everest-core` distribution (`EVEREST_CORE_DIST_DIR`), `ev-cli >= 0.8.1`, CMake ≥ 3.16, Ninja, C++17 compiler, Boost (`filesystem`, `log`, `program_options`, `thread`), and `libgpiod-dev` (optional, v1 or v2; Wiegand GPIO is enabled when present).
 
 ```bash
-cmake -S . -B build \
-  -DEVEREST_CORE_DIST_DIR="/workspace/everest-core/build/dist" \
-  -DEV_CLI="/workspace/everest-core/build/venv/bin/ev-cli"
-cmake --build build -j
+cmake -S . -B build -G Ninja \
+  -DEVEREST_CORE_DIST_DIR=/path/to/everest-core/build/dist \
+  -DEV_CLI=/path/to/everest-core/build/venv/bin/ev-cli
+
+cmake --build build -j$(nproc)
 ctest --test-dir build --output-on-failure
 ```
 
-### Build autonome des tests unitaires & simulateur (sans `everest-core`)
+To install the modules into your `everest-core` `dist/` and run the full E2E test suite (requires `mosquitto` and `python3` + `PyYAML`):
 
 ```bash
-cmake -S tests -B build-tests
-cmake --build build-tests -j
-ctest --test-dir build-tests --output-on-failure
+cmake --install build --prefix /path/to/everest-core/build/dist
+
+EVEREST_CORE_DIST_DIR=/path/to/everest-core/build/dist \
+GREENUP_SIM_BIN="$PWD/build/tools/greenup-fm6-sim/greenup-fm6-sim" \
+  python3 -m unittest discover -s tests/e2e -p 'test_*.py' -v
 ```
 
-La suite comprend **46 tests `ctest`** (parseur protocole, transport PTY dont `auto:<dir>`, handshake `FM:6`, machine à états, intégrateur MID/CCI, codec RFID USB/Wiegand, matrice « Zéro bug KitCom », simulateur matériel `greenup-fm6-sim` et banc WebSocket `ocpp_bench.py`) ainsi que **7 scénarios E2E complets** contre `manager` EVerest réel :
+### 2. Cross-Compiling for Raspberry Pi 64-bit (`aarch64`, Debian 13 Trixie)
 
+Cross-compiling natively on `x86_64` with `aarch64-linux-gnu-g++` and `ccache` is far faster than compiling on a Raspberry Pi 3B+ or using QEMU emulation.
+
+1. **Install cross-build tools on the host** (Ubuntu / Debian / WSL2):
+   ```bash
+   sudo apt update && sudo apt install -y \
+     g++-aarch64-linux-gnu ccache cmake ninja-build pkg-config
+   ```
+2. **Prepare a Debian 13 Trixie `arm64` sysroot** (either from a `debian:trixie` multiarch setup or extracted `.deb` packages containing `libc6-dev`, `libstdc++-14-dev`, `libgcc-14-dev`, `linux-libc-dev`, `libboost-*-dev` 1.83, `libgpiod-dev` v2, `libssl-dev`, `libsqlite3-dev`, `libcurl4-openssl-dev`, `libsystemd-dev`, `libcap-dev`, `zlib1g-dev`, plus `ln -sfn usr/lib "$SYSROOT/lib"` if extracted manually).
+3. **Create a CMake toolchain file (`aarch64-trixie-gcc.cmake`)**:
+   ```cmake
+   set(CMAKE_SYSTEM_NAME Linux)
+   set(CMAKE_SYSTEM_PROCESSOR aarch64)
+   set(CMAKE_SYSROOT "/path/to/trixie-arm64-sysroot")
+   set(CMAKE_C_COMPILER /usr/bin/aarch64-linux-gnu-gcc)
+   set(CMAKE_CXX_COMPILER /usr/bin/aarch64-linux-gnu-g++)
+   set(CMAKE_C_COMPILER_LAUNCHER ccache)
+   set(CMAKE_CXX_COMPILER_LAUNCHER ccache)
+   set(CMAKE_FIND_ROOT_PATH "${CMAKE_SYSROOT}")
+   set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
+   set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
+   set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
+   set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE BOTH)
+   ```
+4. **Build minimal `everest-core` (only the 8 required modules) and `greenup-everest`**:
+   ```bash
+   export PKG_CONFIG_SYSROOT_DIR=/path/to/trixie-arm64-sysroot
+   export PKG_CONFIG_LIBDIR="$PKG_CONFIG_SYSROOT_DIR/usr/lib/aarch64-linux-gnu/pkgconfig:$PKG_CONFIG_SYSROOT_DIR/usr/share/pkgconfig"
+
+   cmake -S /path/to/everest-core -B /path/to/everest-core/build-arm64 -G Ninja \
+     -DCMAKE_TOOLCHAIN_FILE=/path/to/aarch64-trixie-gcc.cmake \
+     -DCMAKE_BUILD_TYPE=Release \
+     -DCMAKE_INSTALL_PREFIX=/path/to/everest-core/build-arm64/dist \
+     -DBUILD_TESTING=OFF -DEVEREST_BUILD_DOCS=OFF \
+     -DEVEREST_BUILD_APPLICATIONS=OFF -DEVEREST_BUILD_MODULE_EEBUS=OFF \
+     -DEVEREST_ENABLE_PY_SUPPORT=OFF -DEVEREST_ENABLE_JS_SUPPORT=OFF -DEVEREST_ENABLE_RS_SUPPORT=OFF \
+     -DEVEREST_DEPENDENCY_ENABLED_LIBOCPP=ON -DEVEREST_DEPENDENCY_ENABLED_LIBCURL=ON \
+     -DEVEREST_INCLUDE_MODULES="Auth;EnergyManager;EnergyNode;EvseManager;EvseSecurity;OCPPmulti;PersistentStore;System" \
+     -DEV_CLI=/path/to/everest-core/build/venv/bin/ev-cli
+   cmake --build /path/to/everest-core/build-arm64 -j$(nproc)
+   cmake --install /path/to/everest-core/build-arm64
+
+   cmake -S . -B build-arm64 -G Ninja \
+     -DCMAKE_TOOLCHAIN_FILE=/path/to/aarch64-trixie-gcc.cmake \
+     -DCMAKE_EXE_LINKER_FLAGS="-Wl,-rpath-link,/path/to/everest-core/build-arm64/dist/lib" \
+     -DCMAKE_SHARED_LINKER_FLAGS="-Wl,-rpath-link,/path/to/everest-core/build-arm64/dist/lib" \
+     -DCMAKE_BUILD_TYPE=Release \
+     -DEVEREST_CORE_DIST_DIR=/path/to/everest-core/build-arm64/dist \
+     -DEV_CLI=/path/to/everest-core/build/venv/bin/ev-cli \
+     -DBUILD_TESTING=OFF -DBUILD_SIMULATOR=OFF
+   cmake --build build-arm64 -j$(nproc)
+   cmake --install build-arm64 --prefix /path/to/everest-core/build-arm64/dist
+   ```
+
+---
+
+## How to Deploy at Home (Raspberry Pi 64-bit)
+
+### 1. Package & Transfer the Build
 ```bash
-python3 -m unittest discover -s tests/e2e -p "test_*.py" -v
+cp config/config-greenup-pro-*.yaml config/ocpp-16-config.json \
+  /path/to/everest-core/build-arm64/dist/etc/everest/
+
+tar -C /path/to/everest-core/build-arm64/dist -czf everest-greenup-trixie-arm64.tar.gz .
+scp everest-greenup-trixie-arm64.tar.gz pi@<RPI_IP>:/tmp/
 ```
 
-### Simulation interactive & Banc de test OCPP 1.6J
+### 2. Install Runtime Dependencies on the Raspberry Pi (Debian 13 Trixie)
+```bash
+sudo apt update && sudo apt install -y \
+  mosquitto libboost-filesystem1.83.0 libboost-log1.83.0 \
+  libboost-program-options1.83.0 libboost-thread1.83.0 \
+  libgpiod3 libssl3t64 libsqlite3-0 libcurl4t64
 
-- Lancer tout l'environnement simulé en 1 commande : `./scripts/run_sim_env.sh --profile single --model 058001`
-- Lancer uniquement le banc OCPP 1.6J (pour tests HW depuis Windows/Linux) : `python3 tools/ocpp_bench.py --host 0.0.0.0 --port 9000`
+sudo systemctl enable --now mosquitto
+sudo usermod -aG dialout "$USER"   # log out and back in to apply
 
-## Documentation
+sudo mkdir -p /opt/everest
+sudo tar -xzf /tmp/everest-greenup-trixie-arm64.tar.gz -C /opt/everest
+rm /tmp/everest-greenup-trixie-arm64.tar.gz
 
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — Spécification formelle complète (26 états `State:A..Z`, 16 codes d'erreur `E:0000..0015`, protocole `FM:6`, MID, RFID).
-- [docs/SIMULATION_E2E.md](docs/SIMULATION_E2E.md) — Guide complet du simulateur `greenup-fm6-sim`, du banc `ocpp_bench.py` et des tests E2E.
-- [docs/DEPLOYMENT_HIL.md](docs/DEPLOYMENT_HIL.md) — Guide de déploiement Raspberry Pi & campagne progressive de validation HIL sur borne réelle.
-- [docs/TEST_PLAN_HIL_058001.md](docs/TEST_PLAN_HIL_058001.md) — Plan de test HIL complet pour borne `0 580 01` sur Raspberry Pi 64-bit Lite + PC Windows.
-- [PLAN.md](PLAN.md) — Plan de développement et jalons de validation.
-- [RETROSPECTIVE_PATCHS_KITCOM.md](RETROSPECTIVE_PATCHS_KITCOM.md) — Analyse rétrospective des défauts du KitCom officiel Legrand corrigés par `greenup-everest`.
+echo "/opt/everest/lib" | sudo tee /etc/ld.so.conf.d/everest.conf
+sudo ldconfig
+```
 
-## Licence
+### 3. Pick & Tune Your Configuration
 
-Distribué sous licence **Apache 2.0** — voir [LICENSE](LICENSE).
+Three ready-to-use EVerest configurations are provided in [`config/`](config/):
+
+| Config file | Station topology |
+| :--- | :--- |
+| [`config/config-greenup-pro-single.yaml`](config/config-greenup-pro-single.yaml) | Single-point Type 2S (`0 580 01`, `0 580 02`, etc.) + RFID auto + OCPP 1.6J |
+| [`config/config-greenup-pro-metal-1pt.yaml`](config/config-greenup-pro-metal-1pt.yaml) | Metal Pro 1-point (Type 2S + supervised 2P+T Schuko) + RFID + OCPP 1.6J |
+| [`config/config-greenup-pro-dual.yaml`](config/config-greenup-pro-dual.yaml) | Metal Pro 2-point (2× Type 2S + 2× 2P+T, `right`/`left` auto-matching) + shared RFID + DLM + OCPP 1.6J |
+
+Key parameters to adjust before first run:
+
+1. **OCPP CSMS URL** in `/opt/everest/etc/everest/ocpp-16-config.json`:
+   - Set `"CentralSystemURI"` to your CSMS (e.g. EVCC, SteVe, CitrineOS, or `tools/ocpp_bench.py`: `"ws://<CSMS_IP>:9000/GREENUP_058001"`).
+   - Set `"ChargePointConfigPath": /opt/everest/etc/everest/ocpp-16-config.json` in your YAML config.
+2. **Cable unlock behavior**:
+   - In `ocpp-16-config.json`, `"StopTransactionOnEVSideDisconnect": true` and `"UnlockConnectorOnEVSideDisconnect": true` automatically stop the session and unlock the T2S cable when unplugged from the vehicle side (no re-badging required).
+   - In the YAML config, `unlock_when_deauthorized: true` unlocks automatically on `RemoteStopTransaction` (convenient for home/private setups; set to `false` if a public operator requires re-badging to release the cable).
+3. **Hardware options in `greenup_bsp`**:
+   - `three_phase`: `false` (1P) or `true` (3P; automatically overridden when `Reference?` is recognized).
+   - `min_current_A`: `8` by default (`7` allowed on single-phase, `13` minimum enforced in three-phase).
+   - `dom_socket_mode`: `disabled`, `evse`, or `unmanaged`.
+   - `modbus_meter_mode`: `auto` (read-only), `disabled`, `mid_meter`, or `dlm_meter`.
+
+### 4. Start EVerest
+Verify `/dev/ttyUSB0` is visible, then launch `manager`:
+```bash
+ls -l /dev/ttyUSB*
+/opt/everest/bin/manager \
+  --prefix /opt/everest \
+  --config /opt/everest/etc/everest/config-greenup-pro-single.yaml
+```
+
+For unattended 24/7 operation, wrap the same command in a `systemd` unit running after `mosquitto.service` and `network-online.target`.
+
+---
+
+## Ecosystem
+
+`greenup-everest` is part of an independent community ecosystem for Legrand Green'up Premium charging stations:
+
+- **`greenup-everest`** *(this repo)*: Native **EVerest** C++17 drivers (`GreenupPremiumBSP` & `GreenupRfidReader`) for OCPP 1.6J / 2.0.1, Smart Charging, RFID, MID RS485 metering, and single/dual charge points on stock Legrand firmware.
+- **[`greenup-flash`](https://github.com/BolzaW/greenup-flash)**: Safe backup, patching, and flashing utility for the **ATmega2560** power board of Legrand Green'up Premium chargers (supports official firmware upgrades/downgrades, backups, emergency bootloader rescue, and optional custom firmware).
+- **[`greenup-link`](https://github.com/BolzaW/greenup-link)**: Lightweight Rust gateway oriented toward **home automation** (local Web UI, REST API, Home Assistant MQTT Auto-Discovery, and EVCC integration without OCPP).
+
+> [!NOTE]
+> All three projects are **completely independent**: `greenup-everest` does **not** require `greenup-flash` or `greenup-link` and works out of the box on stock official Legrand firmware. However, `greenup-flash` can be handy to back up or update your ATmega2560 firmware, and `greenup-link` is a great lightweight alternative if you prefer direct Home Assistant / domotics integration over OCPP/EVerest.
+
+---
+
+## License
+
+Licensed under the [Apache License, Version 2.0](LICENSE).

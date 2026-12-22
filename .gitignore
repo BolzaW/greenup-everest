@@ -44,3 +44,6 @@ Thumbs.db
 # Python artifacts
 __pycache__/
 *.py[cod]
+
+# Local / private working notes (not tracked in git)
+local_docs/

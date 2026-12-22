@@ -277,7 +277,7 @@ bool GreenupController::enter_raspberry_pi_mode(bool& recovered_from_bootloader)
         return false;
     }
 
-    // Bootloader recovery (`ComPortUSB.java:807`): triggered on 0x1B or silent port
+    // Bootloader recovery: triggered on 0x1B or silent port
     log(LogLevel::Warning,
         std::string(saw_bootloader ? "ATmega bootloader ESC (0x1B) detected on "
                                    : "No response to RaspberryPiModeOK on ") +

@@ -544,7 +544,7 @@ void AtmegaFm6Simulator::handle_command(const std::string& cmd_line) {
         return;
     }
     if (cmd_line == "RFIDA:3") {
-        // Real FM:6 + RFIDE:1 charge_stop_t2s_finish() / charge_stop_dom_contactor() behavior
+        // FM:6 + RFIDE:1 clean session stop behavior for T2S and DOM sockets
         badge_read_ = false;
         badge_anim_ = false;
         badge_accepted_ = false;

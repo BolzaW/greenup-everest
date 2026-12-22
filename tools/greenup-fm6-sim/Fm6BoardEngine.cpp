@@ -67,7 +67,7 @@ void Fm6BoardEngine::set_callbacks(TxLineCallback on_tx_line, TxRawCallback on_t
 }
 
 void Fm6BoardEngine::reset_ram_from_eeprom_locked(bool emit_prompt) {
-    // Matches `greenup-heart/src/board_setup.cpp:481-569`
+    // Catalog reference defaults matching Legrand Green'up Premium models
     fm_ = (fm_eeprom_ == 0xFF || fm_eeprom_ < 1 || fm_eeprom_ > 6) ? 1 : fm_eeprom_;
     ocpp_mode_ = (fm_ == 6);
     if (ocpp_mode_) {

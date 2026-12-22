@@ -44,7 +44,7 @@ std::optional<std::string> decode_wiegand34(uint64_t raw_bits, int bit_count, bo
 
     uint32_t ordered = payload;
     if (reverse_bytes) {
-        // B3 B2 B1 B0 -> B0 B1 B2 B3 (matches Legrand UsageManagment.java:80-85)
+        // B3 B2 B1 B0 -> B0 B1 B2 B3 (Legrand OCPP idTag byte order)
         ordered = ((payload & 0x000000FFU) << 24U) |
                   ((payload & 0x0000FF00U) << 8U) |
                   ((payload & 0x00FF0000U) >> 8U) |

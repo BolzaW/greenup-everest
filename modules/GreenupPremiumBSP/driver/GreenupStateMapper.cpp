@@ -784,7 +784,7 @@ void GreenupStateMapper::t2s_allow_power_on(bool allow) {
 }
 
 void GreenupStateMapper::t2s_lock() {
-    // No-op: T2S motor lock is automatically engaged by ATmega charge_state_a upon RFIDA:1 + RFIDId
+    // No-op: T2S motor lock is automatically engaged by the ATmega upon RFIDA:1 + RFIDId
 }
 
 void GreenupStateMapper::t2s_unlock() {
@@ -802,7 +802,7 @@ void GreenupStateMapper::t2s_unlock() {
 
         if (state_ == ChargerState::B || state_ == ChargerState::I ||
             state_ == ChargerState::J || state_ == ChargerState::K) {
-            // Cleanly invokes charge_stop_t2s_finish() on ATmega without touching EEPROM
+            // Cleanly closes the active T2S session on the ATmega without touching EEPROM
             cb.commands.emplace_back(std::string(cmd::kChargeAuthNok), false);
             cb.commands.emplace_back(format_rfid_auth(3), false);
         } else if (state_ == ChargerState::C || state_ == ChargerState::D || state_ == ChargerState::E) {

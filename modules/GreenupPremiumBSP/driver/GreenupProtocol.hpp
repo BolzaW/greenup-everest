@@ -85,7 +85,7 @@ enum class OcppStatusKind : uint8_t {
     Unavailable,
 };
 
-/// Hardware topology decoded from `Reference?` (Legrand `product_config.cpp`).
+/// Hardware topology decoded from the `Reference?` frame.
 struct ProductTopology {
     bool valid{false};
     bool three_phase{false};
@@ -205,7 +205,7 @@ struct ParsedFrame {
     MidPowerReading mid_power{};
 };
 
-/// 7-byte binary sequence to exit the ATmega2560 STK500v2/custom bootloader (`ComPortUSB.java:807`).
+/// 7-byte binary sequence to exit the ATmega2560 bootloader.
 inline constexpr std::array<uint8_t, 7> kBootloaderExitSequence = {
     0x1B, 0x01, 0x00, 0x01, 0x0E, 0x11, 0x04
 };

@@ -196,7 +196,7 @@ TEST(Fm6SimulatorEngineTest, AntiSequestrationT2sLifecyclePauseAndPreemption) {
     EXPECT_FALSE(snap.cable_locked);
     EXPECT_TRUE(has_line(tx, "OCPPStatus:Preparing-T2S"));
 
-    // 2. Badge read flow (`charge_state_a.cpp:317-335`): RFIDIdLP -> RFIDA:1 -> RFIDId -> State:B (locked)
+    // 2. Badge read flow: RFIDIdLP -> RFIDA:1 -> RFIDId -> State:B (locked)
     tx.clear();
     engine.process_command("RFIDIdLP:DEADBEEF");
     engine.process_command("RFIDA:1");

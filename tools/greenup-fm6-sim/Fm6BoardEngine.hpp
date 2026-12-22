@@ -13,7 +13,7 @@
 
 namespace greenup::sim {
 
-/// Fault injection flags mirroring hardware checks in `greenup-heart` (`fault_handlers.cpp` / `lock_motor.cpp`).
+/// Fault injection flags simulating ATmega2560 hardware fault checks.
 struct FaultInjectionFlags {
     bool lock_jam{false};              ///< Causes `E:0001` on lock() or `E:0002` on unlock()
     bool contactor_weld{false};        ///< Causes `E:0007` + `State:S` on contactorOpenChecked(1)
@@ -22,7 +22,7 @@ struct FaultInjectionFlags {
     bool diode_fault{false};           ///< Causes `E:0009` + `State:R` in `State:C`
 };
 
-/// Configuration for `Fm6BoardEngine` based on `greenup-heart` (`board_setup.cpp`, `product_config.cpp`).
+/// Configuration for `Fm6BoardEngine`.
 struct BoardConfig {
     std::string reference{"058001"};
     std::string software_version{"V01.19.02"};
@@ -93,7 +93,7 @@ struct BoardSnapshot {
     std::vector<std::string> tx_frames;
 };
 
-/// High-fidelity ATmega2560 `FM:6` state-machine & UART protocol engine derived from `greenup-heart`.
+/// ATmega2560 `FM:6` state-machine and UART protocol simulation engine.
 class Fm6BoardEngine {
 public:
     using TxLineCallback = std::function<void(const std::string& line)>;
@@ -171,7 +171,7 @@ private:
     bool modbus_dlma_{false};
     int eeprom_writes_{0};
 
-    // RAM runtime registers (`greenup-heart/src/sketch_globals.cpp`)
+    // Volatile RAM runtime registers
     int fm_{6};
     bool ocpp_mode_{true};
     bool rfid_enabled_{true};

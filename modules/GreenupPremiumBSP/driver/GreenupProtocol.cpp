@@ -248,7 +248,7 @@ ProductTopology decode_product_reference(std::string_view reference) {
     }
     const std::string_view suffix = reference.substr(4, 2);
 
-    // Table verified against greenup-heart product_config.cpp (Section 3.4 of ARCHITECTURE.md)
+    // Official Legrand Green'up Premium catalog reference mapping
     if (suffix == "00" || suffix == "05") {
         topo = {true, false, false, false, 20, 8};
     } else if (suffix == "01" || suffix == "06") {

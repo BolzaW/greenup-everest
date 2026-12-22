@@ -126,6 +126,7 @@ private:
     void set_dom_relay_locked(bool on, PendingCallbacks& cb);
     void emit_t2s_cp_locked(BspEventKind ev, PendingCallbacks& cb);
     void emit_dom_cp_locked(BspEventKind ev, PendingCallbacks& cb);
+    void emit_pp_ampacity_locked(PpAmpacity pp, PendingCallbacks& cb);
     void raise_error_locked(TargetSlot slot, const std::string& type, const std::string& msg, PendingCallbacks& cb);
     void clear_error_code_group_locked(PendingCallbacks& cb);
     void clear_state_error_locked(const std::string& type, TargetSlot slot, PendingCallbacks& cb);
@@ -148,6 +149,7 @@ private:
     bool t2s_enabled_{true};
     bool t2s_relay_on_{false};
     std::optional<BspEventKind> last_t2s_cp_;
+    std::optional<PpAmpacity> last_pp_ampacity_;
     bool t2s_pwm_running_{false};
     std::optional<double> t2s_cached_duty_;
     bool t2s_allow_power_on_{false};

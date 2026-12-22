@@ -582,18 +582,34 @@ class SimEnvironment:
         )
 
         self._everest_log = open(self.everest_log_path(), "a", encoding="utf-8")
+        help_out = ""
+        try:
+            help_res = subprocess.run(
+                [manager_bin, "--help"],
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=5.0,
+                check=False,
+            )
+            help_out = (help_res.stdout or "") + (help_res.stderr or "")
+        except OSError:
+            help_out = ""
+
         cmd = [
             manager_bin,
             "--prefix",
             self.everest_dist,
             "--config",
             config_path,
-            "--settings",
-            settings_path,
-            "--user-config",
-            user_cfg_path,
         ]
-        if self.graceful_shutdown:
+        if "--settings" in help_out:
+            cmd.extend(["--settings", settings_path])
+        elif "--dontvalidateschema" in help_out:
+            cmd.append("--dontvalidateschema")
+        if "--user-config" in help_out:
+            cmd.extend(["--user-config", user_cfg_path])
+        if self.graceful_shutdown and "--graceful-shutdown" in help_out:
             cmd.append("--graceful-shutdown")
         self._everest_proc = subprocess.Popen(
             cmd,

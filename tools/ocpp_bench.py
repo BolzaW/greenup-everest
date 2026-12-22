@@ -778,8 +778,22 @@ class OcppBenchServer:
         connector_id: int,
         expected_status: str,
         cp_id: Optional[str] = None,
+        min_seq: Optional[int] = None,
         timeout: float = 15.0,
     ) -> Dict[str, Any]:
+        if min_seq is not None:
+            msg = self.wait_for_message(
+                "StatusNotification",
+                min_seq=min_seq,
+                predicate=lambda m: (
+                    (cp_id is None or m.get("charge_point_id") == cp_id)
+                    and m["payload"].get("connectorId") == connector_id
+                    and m["payload"].get("status") == expected_status
+                ),
+                timeout=timeout,
+            )
+            return msg["payload"]
+
         def _check() -> Optional[Dict[str, Any]]:
             for cid, cp in self._charge_points.items():
                 if cp_id and cid != cp_id:

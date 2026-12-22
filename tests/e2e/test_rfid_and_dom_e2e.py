@@ -105,6 +105,14 @@ class RfidAndDomesticE2ETest(unittest.TestCase):
             env.ocpp.wait_for_status(2, "Available", cp_id=env.cp_id, timeout=15.0)
             env.sim.dom_plug()
             env.ocpp.wait_for_status(2, "Preparing", cp_id=env.cp_id, timeout=15.0)
+
+            # 3b. DOM 2P+T hot-boot: restart EVerest while DOM plug remains inserted -> fresh Preparing on conn 2
+            hist = env.ocpp.history()
+            prev_seq = hist[-1]["seq"] if hist else 0
+            env.restart_everest(wait_boot=False)
+            env.ocpp.wait_for_message("BootNotification", min_seq=prev_seq, timeout=20.0)
+            env.ocpp.wait_for_status(2, "Preparing", cp_id=env.cp_id, min_seq=prev_seq, timeout=20.0)
+
             rstart_dom2 = env.ocpp.remote_start(id_tag="DOM_USER2", connector_id=2)
             self.assertEqual(rstart_dom2["payload"]["status"], "Accepted")
             env.sim.wait_for(lambda s: s.get("dom_contactor_closed") is True, desc="DOM restarted")

@@ -630,5 +630,45 @@ TEST(GreenupStateMapperTest, CoversRemainingStatesPpAmpacityAndEnableControl) {
     EXPECT_EQ(rec.commands.size(), 0U);
 }
 
+TEST(GreenupStateMapperTest, ReEmitsCachedBspStateOnEnableForHotBootAndReEnable) {
+    RecordedActions rec;
+    GreenupStateMapper mapper(rec.make_callbacks(), DomSocketMode::Evse);
+
+    // 1. T2S hot-boot: serial connects and reports Preparing-T2S BEFORE EvseManager calls t2s_enable(true)
+    ChargerIdentity t2s_hot = make_default_identity(ChargerState::A);
+    t2s_hot.initial_cp_voltage = 9;
+    t2s_hot.initial_pp_ampacity = 32;
+    t2s_hot.synthesized_ocpp_status = OcppStatusKind::PreparingT2S;
+    mapper.on_connected(t2s_hot);
+    EXPECT_FALSE(rec.has_command("PP?"));  // Already known from handshake
+
+    // Simulate EvseManager having dropped pre-enable events, then calling enable(true)
+    rec.clear_records();
+    mapper.t2s_enable(true);
+    EXPECT_TRUE(rec.has_command("T2COK"));
+    EXPECT_TRUE(rec.has_event(TargetSlot::BoardSupport, BspEventKind::B));
+    ASSERT_FALSE(rec.pp_events.empty());
+    EXPECT_EQ(rec.pp_events.back(), PpAmpacity::A_32);
+
+    // 2. Runtime Preparing-T2S without prior PP: queries PP? automatically
+    mapper.on_frame(parse_frame("OCPPStatus:Available"));
+    rec.clear_records();
+    mapper.on_frame(parse_frame("OCPPStatus:Preparing-T2S"));
+    EXPECT_TRUE(rec.has_event(TargetSlot::BoardSupport, BspEventKind::B));
+    EXPECT_TRUE(rec.has_command("PP?"));
+
+    // 3. DOM 2P+T hot-boot: serial connects with Preparing-DOM BEFORE EvseManager calls dom_enable(true)
+    ChargerIdentity dom_hot = make_default_identity(ChargerState::A);
+    dom_hot.dom_enabled = true;
+    dom_hot.initial_dom_present = true;
+    dom_hot.synthesized_ocpp_status = OcppStatusKind::PreparingDOM;
+    mapper.on_connected(dom_hot);
+
+    rec.clear_records();
+    mapper.dom_enable(true);
+    EXPECT_TRUE(rec.has_command("2PCOK"));
+    EXPECT_TRUE(rec.has_event(TargetSlot::DomBoardSupport, BspEventKind::B));
+}
+
 }  // namespace
 }  // namespace greenup::test

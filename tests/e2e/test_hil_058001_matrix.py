@@ -45,13 +45,14 @@ class Hil058001MatrixE2ETest(unittest.TestCase):
             self.assertFalse(env.sim.status()["cable_locked"])
 
             # A2 + B3: Restart EVerest manager with cable STILL plugged (hot-boot!)
-            # Verify ZERO additional EEPROM writes after restart.
+            # Verify ZERO additional EEPROM writes after restart and a FRESH StatusNotification(Preparing)
+            # received AFTER the restart (min_seq=prev_seq prevents matching stale pre-restart state).
             hist = env.ocpp.history()
             prev_seq = hist[-1]["seq"] if hist else 0
             env.restart_everest(wait_boot=False)
             env.ocpp.wait_for_message("BootNotification", min_seq=prev_seq, timeout=20.0)
-            # Wait for Preparing after reconnect (hot-boot resync)
-            env.ocpp.wait_for_status(1, "Preparing", cp_id=env.cp_id, timeout=20.0)
+            # Wait for a FRESH Preparing after reconnect (hot-boot resync on enable(true))
+            env.ocpp.wait_for_status(1, "Preparing", cp_id=env.cp_id, min_seq=prev_seq, timeout=20.0)
             snap2 = env.sim.status()
             self.assertEqual(snap2["fm"], 6)
             self.assertEqual(
@@ -162,6 +163,19 @@ class Hil058001MatrixE2ETest(unittest.TestCase):
             self.assertEqual(avail_on["payload"]["status"], "Accepted")
             env.sim.wait_for(lambda s: s.get("t2c_enabled") is True, desc="T2COK sent")
             env.ocpp.wait_for_status(1, "Available", cp_id=env.cp_id, timeout=15.0)
+
+            # Re-enable while vehicle is already plugged: Inoperative -> plug -> Operative -> Preparing
+            avail_off2 = env.ocpp.change_availability(connector_id=1, availability_type="Inoperative")
+            self.assertEqual(avail_off2["payload"]["status"], "Accepted")
+            env.ocpp.wait_for_status(1, "Unavailable", cp_id=env.cp_id, timeout=15.0)
+            env.sim.plug(pp=32)
+            hist_avail = env.ocpp.history()
+            seq_before_op = hist_avail[-1]["seq"] if hist_avail else 0
+            avail_on2 = env.ocpp.change_availability(connector_id=1, availability_type="Operative")
+            self.assertEqual(avail_on2["payload"]["status"], "Accepted")
+            env.ocpp.wait_for_status(1, "Preparing", cp_id=env.cp_id, min_seq=seq_before_op, timeout=15.0)
+            env.sim.unplug()
+            env.ocpp.wait_for_status(1, "Available", cp_id=env.cp_id, min_seq=seq_before_op, timeout=15.0)
 
             # Verify zero EEPROM writes throughout entire charging/smart-charging/unlock lifecycle
             self.assertEqual(env.sim.status()["eeprom_writes"], eeprom_before_session)

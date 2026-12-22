@@ -199,6 +199,11 @@ void GreenupStateMapper::emit_dom_cp_locked(BspEventKind ev, PendingCallbacks& c
     }
 }
 
+void GreenupStateMapper::emit_pp_ampacity_locked(PpAmpacity pp, PendingCallbacks& cb) {
+    last_pp_ampacity_ = pp;
+    cb.pp_ampacity = pp;
+}
+
 void GreenupStateMapper::raise_error_locked(TargetSlot slot,
                                               const std::string& type,
                                               const std::string& msg,
@@ -257,14 +262,15 @@ void GreenupStateMapper::on_connected(const ChargerIdentity& identity) {
         // Reset last CP event so initial hot-boot state is guaranteed to be published
         last_t2s_cp_.reset();
         last_dom_cp_.reset();
+        last_pp_ampacity_.reset();
         handle_state_transition_locked(identity.initial_state, cb);
 
         if (identity.initial_state == ChargerState::A &&
             identity.synthesized_ocpp_status != OcppStatusKind::Unknown) {
-            handle_ocpp_status_locked(identity.synthesized_ocpp_status, cb);
             if (identity.synthesized_ocpp_status == OcppStatusKind::PreparingT2S) {
-                cb.pp_ampacity = map_pp_ampacity(identity.initial_pp_ampacity);
+                emit_pp_ampacity_locked(map_pp_ampacity(identity.initial_pp_ampacity), cb);
             }
+            handle_ocpp_status_locked(identity.synthesized_ocpp_status, cb);
         }
 
         // Apply cached enable flags if EVerest already called enable(false) before serial connected
@@ -328,7 +334,7 @@ void GreenupStateMapper::on_frame(const ParsedFrame& frame) {
             break;
         case FrameType::ProximityPilotAmpacity:
         case FrameType::CableAmpacity:
-            cb.pp_ampacity = map_pp_ampacity(frame.int_value);
+            emit_pp_ampacity_locked(map_pp_ampacity(frame.int_value), cb);
             break;
         case FrameType::StopButtonFlag:
             // Short front-panel Stop press (`SBF:0`) outside a driver-initiated stop
@@ -381,6 +387,9 @@ void GreenupStateMapper::handle_ocpp_status_locked(OcppStatusKind status, Pendin
             state_ == ChargerState::G || state_ == ChargerState::H) {
             emit_t2s_cp_locked(BspEventKind::B, cb);
             emit_dom_cp_locked(BspEventKind::A, cb);
+            if (connected_ && (!last_pp_ampacity_.has_value() || *last_pp_ampacity_ == PpAmpacity::None)) {
+                cb.commands.emplace_back(std::string(cmd::kPpQuery), false);
+            }
         }
         break;
     case OcppStatusKind::PreparingDOM:
@@ -401,7 +410,7 @@ void GreenupStateMapper::handle_ocpp_status_locked(OcppStatusKind status, Pendin
         if (state_ == ChargerState::A) {
             set_t2s_relay_locked(false, cb);
             emit_t2s_cp_locked(BspEventKind::A, cb);
-            cb.pp_ampacity = PpAmpacity::None;
+            emit_pp_ampacity_locked(PpAmpacity::None, cb);
             set_dom_relay_locked(false, cb);
             emit_dom_cp_locked(BspEventKind::A, cb);
         }
@@ -441,7 +450,7 @@ void GreenupStateMapper::handle_state_transition_locked(ChargerState new_state, 
 
         set_t2s_relay_locked(false, cb);
         emit_t2s_cp_locked(BspEventKind::A, cb);
-        cb.pp_ampacity = PpAmpacity::None;
+        emit_pp_ampacity_locked(PpAmpacity::None, cb);
 
         set_dom_relay_locked(false, cb);
         emit_dom_cp_locked(BspEventKind::A, cb);
@@ -523,7 +532,7 @@ void GreenupStateMapper::handle_state_transition_locked(ChargerState new_state, 
     case ChargerState::L:
         set_t2s_relay_locked(false, cb);
         emit_t2s_cp_locked(BspEventKind::A, cb);
-        cb.pp_ampacity = PpAmpacity::None;
+        emit_pp_ampacity_locked(PpAmpacity::None, cb);
         break;
 
     case ChargerState::M:
@@ -636,6 +645,17 @@ void GreenupStateMapper::t2s_enable(bool enabled) {
         if (enabled) {
             t2s_pending_disable_ = false;
             cb.commands.emplace_back(std::string(cmd::kT2sEnableOk), false);
+            // Re-publish cached BSP state so EvseManager never misses hot-boot or
+            // re-enable events that arrived while the BSP was still disabled.
+            if (last_pp_ampacity_.has_value()) {
+                cb.pp_ampacity = *last_pp_ampacity_;
+            }
+            if (last_t2s_cp_.has_value()) {
+                cb.bsp_events.emplace_back(TargetSlot::BoardSupport, *last_t2s_cp_);
+            }
+            if (t2s_relay_on_) {
+                cb.bsp_events.emplace_back(TargetSlot::BoardSupport, BspEventKind::PowerOn);
+            }
             if (t2s_cached_duty_.has_value()) {
                 auto amps_opt = duty_cycle_to_current_A(
                     *t2s_cached_duty_, identity_.min_safe_current_A, identity_.hardware_max_current_A);
@@ -809,6 +829,13 @@ void GreenupStateMapper::dom_enable(bool enabled) {
         if (enabled) {
             dom_pending_disable_ = false;
             cb.commands.emplace_back(std::string(cmd::kDomEnableOk), false);
+            // Re-publish cached DOM BSP state so EvseManager catches hot-boot / re-enable plug-ins.
+            if (last_dom_cp_.has_value()) {
+                cb.bsp_events.emplace_back(TargetSlot::DomBoardSupport, *last_dom_cp_);
+            }
+            if (dom_relay_on_) {
+                cb.bsp_events.emplace_back(TargetSlot::DomBoardSupport, BspEventKind::PowerOn);
+            }
             if (dom_cached_duty_.has_value()) {
                 dom_pwm_running_ = true;
                 cb.commands.emplace_back(std::string(cmd::kChargeAuthOk), false);

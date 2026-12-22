@@ -28,7 +28,7 @@ jobs:
             -DCMAKE_EXE_LINKER_FLAGS="--coverage"
           cmake --build build-cov
 
-      - name: Run CTest (50 tests)
+      - name: Run CTest
         run: ctest --test-dir build-cov --output-on-failure
 
       - name: Generate coverage summary
@@ -98,3 +98,37 @@ jobs:
 
       - name: Run CTest under TSan
         run: ctest --test-dir build-tsan --output-on-failure
+
+  lint:
+    name: clang-format & clang-tidy
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install clang-format, clang-tidy & build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-format-18 clang-tidy-18 cmake ninja-build pkg-config libgpiod-dev python3
+
+      - name: Check formatting (clang-format)
+        run: |
+          find modules tests tools -name '*.cpp' -o -name '*.hpp' | sort | \
+            xargs -r clang-format-18 --style=file --dry-run --Werror
+
+      - name: Generate compile_commands.json (driver & reader)
+        run: |
+          cmake -S tests -B build-tidy -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_CXX_STANDARD=17 \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+
+      - name: Run clang-tidy on driver & reader sources
+        run: |
+          clang-tidy-18 \
+            -p build-tidy \
+            --header-filter='^.*/greenup-everest/modules/.*' \
+            --checks='-*,bugprone-*,clang-analyzer-*,performance-*,modernize-use-nullptr,modernize-use-override,readability-redundant-*,-bugprone-easily-swappable-parameters,-bugprone-branch-clone' \
+            --warnings-as-errors='*' \
+            --quiet \
+            modules/GreenupPremiumBSP/driver/*.cpp \
+            modules/GreenupRfidReader/reader/*.cpp

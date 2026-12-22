@@ -267,6 +267,14 @@ For unattended 24/7 operation, wrap the same command in a `systemd` unit running
 
 ---
 
+## Call for Testers
+
+I only own a **Legrand Green'up Premium `0 580 01`** (single-phase 7.4 kW Type 2S, without domestic 2P+T socket or physical RFID reader), so that is the only variant validated end-to-end on real hardware so far.
+
+If you own another hardware configuration — **three-phase (11–22 kW)**, **domestic 2P+T (Schuko) socket**, **dual-point (2-side) station**, **physical RFID reader (V02 USB / V01 Wiegand-34)**, or **external MID RS485 / DLM meter** — your real-world feedback and logs are very welcome! Please open a GitHub issue to share your test results and help promote those models in the [Hardware Compatibility Matrix](docs/COMPATIBLE_HARDWARE.md).
+
+---
+
 ## License
 
 Licensed under the [Apache License, Version 2.0](LICENSE).

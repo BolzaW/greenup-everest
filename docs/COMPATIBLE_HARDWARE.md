@@ -108,3 +108,11 @@ Dual-point stations contain **two independent ATmega2560 power boards** connecte
 | **`V01.17.27`** | `FirmwareBoardA-V01;17;27.hex` | Theoretically compatible | Minimum compatible official release; untested with `greenup-everest` |
 
 If your ATmega2560 power board is running an older firmware version and you wish to upgrade it to `V01.19.02`, you can use the independent companion utility [`greenup-flash`](https://github.com/BolzaW/greenup-flash) (which also provides safe Flash backups and bootloader recovery).
+
+---
+
+## Call for Testers
+
+Only reference **`0 580 01`** (single-phase 7.4 kW, Type 2S only, no physical RFID reader) is available to the author and has been validated end-to-end on real hardware.
+
+Real-world feedback, logs, and validation reports are warmly welcome for any other variant listed above — especially **three-phase stations**, **models with a domestic 2P+T socket**, **dual-point stations**, **physical RFID readers (V02 USB / V01 Wiegand-34)**, **external MID RS485 / DLM meters**, and **earlier ATmega2560 firmware versions (`V01.17.27`–`V01.18.10`)**. Please open a GitHub issue to share your results.

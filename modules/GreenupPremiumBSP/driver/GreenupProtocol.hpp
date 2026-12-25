@@ -136,6 +136,15 @@ struct MidPowerReading {
     bool three_phase{false};
 };
 
+/// End-of-session summary ticket (`WT:<h>:<m>:<s>:CT:<h>:<m>:<s>:<EVplug|DOMplug>:<HP_W>:<HC_W>:`).
+struct SessionSummary {
+    int waiting_time_s{0};
+    int charging_time_s{0};
+    bool is_domestic{false};
+    double hp_power_W{0.0};
+    double hc_power_W{0.0};
+};
+
 /// Discriminator for all recognized ATmega2560 RX frames.
 enum class FrameType : uint8_t {
     Unknown = 0,
@@ -203,6 +212,7 @@ struct ParsedFrame {
     MidEnergyReading mid_energy{};
     MidVoltageReading mid_voltage{};
     MidPowerReading mid_power{};
+    SessionSummary session_summary{};
 };
 
 /// 7-byte binary sequence to exit the ATmega2560 bootloader.

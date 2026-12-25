@@ -660,6 +660,9 @@ void Fm6BoardEngine::close_t2s_finish_locked(std::chrono::steady_clock::time_poi
     }
     t2s_contactor_closed_ = false;
     state_ = ChargerState::M;
+    if (t2s_session_active_) {
+        emit_session_summary_locked(/*is_domestic=*/false, now);
+    }
     if (fault_flags_.lock_jam) {
         trigger_fault_locked(ChargerState::R, 2);
         return;
@@ -688,6 +691,9 @@ void Fm6BoardEngine::close_dom_contactor_locked(std::chrono::steady_clock::time_
         return;
     }
     dom_contactor_closed_ = false;
+    if (dom_session_active_) {
+        emit_session_summary_locked(/*is_domestic=*/true, now);
+    }
     dom_session_active_ = false;
     if (rfid_enabled_ && rfida_ != 1) {
         enter_state_a_locked(now);
@@ -719,6 +725,9 @@ void Fm6BoardEngine::complete_state_w_locked(std::chrono::steady_clock::time_poi
         return;
     }
     if (purpose == RampPurpose::StopToFinish || purpose == RampPurpose::UnlockToA) {
+        if (t2s_session_active_) {
+            emit_session_summary_locked(/*is_domestic=*/false, now);
+        }
         if (fault_flags_.lock_jam) {
             trigger_fault_locked(ChargerState::R, 2);
             return;
@@ -859,6 +868,8 @@ void Fm6BoardEngine::step_fsm_locked(std::chrono::steady_clock::time_point now) 
                 }
                 t2s_contactor_closed_ = true;
                 cph_logged_ = false;
+                session_start_ts_ = now;
+                session_last_power_w_ = 0.0;
                 state_ = ChargerState::E;
                 emit_line_locked("State:E");
             }
@@ -938,6 +949,8 @@ void Fm6BoardEngine::step_fsm_locked(std::chrono::steady_clock::time_point now) 
                 }
                 dom_contactor_closed_ = true;
                 cph_logged_ = false;
+                session_start_ts_ = now;
+                session_last_power_w_ = 0.0;
                 state_ = ChargerState::H;
                 emit_line_locked("State:H");
             }
@@ -1102,6 +1115,7 @@ void Fm6BoardEngine::update_currents_and_energy_locked(double dt_s) {
         cci_[1] = 0.0;
         cci_[2] = 0.0;
         const double p_w = config_.nominal_voltage_v * i_draw;
+        session_last_power_w_ = p_w;
         energy_wh_ += p_w * (dt_s / 3600.0);
     } else {
         cci_[0] = 0.0;
@@ -1112,6 +1126,21 @@ void Fm6BoardEngine::update_currents_and_energy_locked(double dt_s) {
     dlmci_[0] = config_.grid_base_load_a[0] + cci_[0];
     dlmci_[1] = config_.grid_base_load_a[1] + cci_[1];
     dlmci_[2] = config_.grid_base_load_a[2] + cci_[2];
+}
+
+void Fm6BoardEngine::emit_session_summary_locked(bool is_domestic, std::chrono::steady_clock::time_point now) {
+    int charge_s = 0;
+    if (session_start_ts_.time_since_epoch().count() > 0 && now > session_start_ts_) {
+        charge_s = static_cast<int>(std::chrono::duration_cast<std::chrono::seconds>(now - session_start_ts_).count());
+    }
+    const int ct_h = charge_s / 3600;
+    const int ct_m = (charge_s % 3600) / 60;
+    const int ct_s = charge_s % 60;
+    const char* plug = is_domestic ? "DOMplug" : "EVplug";
+    emit_line_locked("WT:0:0:0:CT:" + std::to_string(ct_h) + ":" + std::to_string(ct_m) + ":" + std::to_string(ct_s) +
+                     ":" + plug + ":" + format_float2(session_last_power_w_) + ":0.00:");
+    session_start_ts_ = {};
+    session_last_power_w_ = 0.0;
 }
 
 void Fm6BoardEngine::emit_telemetry_locked() {

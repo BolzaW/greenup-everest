@@ -145,6 +145,7 @@ private:
     void recompute_cc_locked(bool emit_cc);
     void update_currents_and_energy_locked(double dt_s);
     void emit_telemetry_locked();
+    void emit_session_summary_locked(bool is_domestic, std::chrono::steady_clock::time_point now);
     void emit_line_locked(const std::string& line);
     void handle_query_locked(const std::string& q);
     void reset_badge_locked();
@@ -205,6 +206,8 @@ private:
     bool dom_session_active_{false};
     bool t2s_switch_pending_{true};
     bool cph_logged_{false};
+    std::chrono::steady_clock::time_point session_start_ts_{};
+    double session_last_power_w_{0.0};
     int error_code_{0};
     std::string last_ocpp_status_;
 

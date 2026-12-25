@@ -127,6 +127,8 @@ class DualMidDlmFaultsResilienceE2ETest(unittest.TestCase):
             env.ocpp.wait_for_status(1, "Faulted", cp_id=env.cp_id, timeout=15.0)
             env.sim.clear_fault()
             env.ocpp.wait_for_status(1, "Available", cp_id=env.cp_id, timeout=15.0)
+            # Let EvseManager's Charger loop finish its error-shutdown tick before the next plug-in
+            time.sleep(0.5)
 
             # 2. Diode fault E:0009 during start -> OCPP Faulted -> clear + unplug -> Available
             env.sim.plug(pp=32)
@@ -142,6 +144,7 @@ class DualMidDlmFaultsResilienceE2ETest(unittest.TestCase):
             env.sim.clear_fault()
             env.sim.unplug()
             env.ocpp.wait_for_status(1, "Available", cp_id=env.cp_id, timeout=15.0)
+            time.sleep(0.5)
 
             # 3. RCD self-test fail E:0015 on contactor close -> Faulted -> clear + unplug -> Available
             env.sim.plug(pp=32)
@@ -157,6 +160,7 @@ class DualMidDlmFaultsResilienceE2ETest(unittest.TestCase):
             env.sim.clear_fault()
             env.sim.unplug()
             env.ocpp.wait_for_status(1, "Available", cp_id=env.cp_id, timeout=15.0)
+            time.sleep(0.5)
 
             # 4. USB drop -> Faulted/Disconnected -> USB re-attach -> reconnect -> Available
             env.sim.usb_drop()

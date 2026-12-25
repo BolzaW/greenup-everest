@@ -63,6 +63,11 @@ class SmokeE2ETest(unittest.TestCase):
             env.sim.unplug()
             env.ocpp.wait_for_status(1, "Available", cp_id=env.cp_id, timeout=15.0)
 
+            # 7. Verify CPh:Mono and WT:... session summary frames were received and parsed
+            log_text = env.read_everest_log()
+            self.assertIn("Detected charge phase mode: Mono (1P)", log_text)
+            self.assertIn("Session summary (EVplug):", log_text)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

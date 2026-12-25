@@ -53,11 +53,11 @@ bool parse_double(std::string_view sv, double& out) {
     return true;
 }
 
-std::vector<std::string_view> split_semicolon(std::string_view sv) {
+std::vector<std::string_view> split_delim(std::string_view sv, char delim) {
     std::vector<std::string_view> parts;
     size_t start = 0;
     while (start <= sv.size()) {
-        size_t pos = sv.find(';', start);
+        size_t pos = sv.find(delim, start);
         if (pos == std::string_view::npos) {
             parts.push_back(trim_ascii(sv.substr(start)));
             break;
@@ -66,6 +66,10 @@ std::vector<std::string_view> split_semicolon(std::string_view sv) {
         start = pos + 1;
     }
     return parts;
+}
+
+std::vector<std::string_view> split_semicolon(std::string_view sv) {
+    return split_delim(sv, ';');
 }
 
 std::string sanitize_uid(std::string_view uid) {
@@ -483,10 +487,14 @@ ParsedFrame parse_frame(std::string_view raw_line) {
         return frame;
     }
     if (key == "CPh") {
-        int v = 0;
-        if (parse_int(val, v)) {
+        if (val == "Mono") {
             frame.type = FrameType::CurrentPhase;
-            frame.int_value = v;
+            frame.text_value = "Mono";
+            frame.int_value = 1;
+        } else if (val == "Tri") {
+            frame.type = FrameType::CurrentPhase;
+            frame.text_value = "Tri";
+            frame.int_value = 3;
         }
         return frame;
     }
@@ -569,10 +577,27 @@ ParsedFrame parse_frame(std::string_view raw_line) {
         return frame;
     }
     if (key == "WT") {
-        int v = 0;
-        if (parse_int(val, v)) {
-            frame.type = FrameType::WaitingTime;
-            frame.int_value = v;
+        // Format: WT:<h>:<m>:<s>:CT:<h>:<m>:<s>:<EVplug|DOMplug>:<HP_W>:<HC_W>:
+        auto parts = split_delim(val, ':');
+        if (!parts.empty() && parts.back().empty()) {
+            parts.pop_back();
+        }
+        if (parts.size() == 10 && parts[3] == "CT" && (parts[7] == "EVplug" || parts[7] == "DOMplug")) {
+            int wt_h = 0, wt_m = 0, wt_s = 0;
+            int ct_h = 0, ct_m = 0, ct_s = 0;
+            double hp_w = 0.0, hc_w = 0.0;
+            if (parse_int(parts[0], wt_h) && parse_int(parts[1], wt_m) && parse_int(parts[2], wt_s) &&
+                parse_int(parts[4], ct_h) && parse_int(parts[5], ct_m) && parse_int(parts[6], ct_s) &&
+                parse_double(parts[8], hp_w) && parse_double(parts[9], hc_w) && wt_h >= 0 && wt_m >= 0 && wt_m < 60 &&
+                wt_s >= 0 && wt_s < 60 && ct_h >= 0 && ct_m >= 0 && ct_m < 60 && ct_s >= 0 && ct_s < 60 &&
+                hp_w >= 0.0 && hc_w >= 0.0) {
+                const int wait_total = wt_h * 3600 + wt_m * 60 + wt_s;
+                const int charge_total = ct_h * 3600 + ct_m * 60 + ct_s;
+                frame.type = FrameType::WaitingTime;
+                frame.text_value = std::string(parts[7]);
+                frame.int_value = wait_total;
+                frame.session_summary = {wait_total, charge_total, parts[7] == "DOMplug", hp_w, hc_w};
+            }
         }
         return frame;
     }

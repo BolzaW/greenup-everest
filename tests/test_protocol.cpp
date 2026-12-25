@@ -165,6 +165,56 @@ TEST(GreenupProtocolTest, ParsesTelemetryAndMidFramesAndClassifiesLogHygiene) {
     EXPECT_FALSE(is_high_frequency_telemetry(FrameType::ErrorCode));
 }
 
+TEST(GreenupProtocolTest, ParsesChargePhaseAndSessionSummaryFrames) {
+    auto cph_mono = parse_frame("CPh:Mono\r\n");
+    EXPECT_EQ(cph_mono.type, FrameType::CurrentPhase);
+    EXPECT_EQ(cph_mono.text_value, "Mono");
+    EXPECT_EQ(cph_mono.int_value, 1);
+    EXPECT_FALSE(is_high_frequency_telemetry(cph_mono.type));
+
+    auto cph_tri = parse_frame("CPh:Tri");
+    EXPECT_EQ(cph_tri.type, FrameType::CurrentPhase);
+    EXPECT_EQ(cph_tri.text_value, "Tri");
+    EXPECT_EQ(cph_tri.int_value, 3);
+
+    // Legacy numeric / invalid values must be rejected
+    EXPECT_EQ(parse_frame("CPh:1").type, FrameType::Unknown);
+    EXPECT_EQ(parse_frame("CPh:Dual").type, FrameType::Unknown);
+    EXPECT_EQ(parse_frame("CPh:").type, FrameType::Unknown);
+
+    // Real HIL capture from 0 580 01 (2026-12-22)
+    auto wt_ev = parse_frame("WT:0:1:43:CT:0:3:1:EVplug:3089.62:0.00:\r\n");
+    EXPECT_EQ(wt_ev.type, FrameType::WaitingTime);
+    EXPECT_EQ(wt_ev.text_value, "EVplug");
+    EXPECT_EQ(wt_ev.int_value, 103);
+    EXPECT_EQ(wt_ev.session_summary.waiting_time_s, 103);
+    EXPECT_EQ(wt_ev.session_summary.charging_time_s, 181);
+    EXPECT_FALSE(wt_ev.session_summary.is_domestic);
+    EXPECT_NEAR(wt_ev.session_summary.hp_power_W, 3089.62, 1e-6);
+    EXPECT_NEAR(wt_ev.session_summary.hc_power_W, 0.0, 1e-6);
+    EXPECT_FALSE(is_high_frequency_telemetry(wt_ev.type));
+
+    // DOMplug without trailing colon and with non-zero HP/HC
+    auto wt_dom = parse_frame("WT:0:0:5:CT:1:2:3:DOMplug:1200.50:2300.25");
+    EXPECT_EQ(wt_dom.type, FrameType::WaitingTime);
+    EXPECT_EQ(wt_dom.text_value, "DOMplug");
+    EXPECT_EQ(wt_dom.session_summary.waiting_time_s, 5);
+    EXPECT_EQ(wt_dom.session_summary.charging_time_s, 3723);
+    EXPECT_TRUE(wt_dom.session_summary.is_domestic);
+    EXPECT_NEAR(wt_dom.session_summary.hp_power_W, 1200.50, 1e-6);
+    EXPECT_NEAR(wt_dom.session_summary.hc_power_W, 2300.25, 1e-6);
+
+    // Legacy integer-only / malformed WT frames must be rejected
+    EXPECT_EQ(parse_frame("WT:123").type, FrameType::Unknown);
+    EXPECT_EQ(parse_frame("WT:0:1:43:BAD:0:3:1:EVplug:3089.62:0.00:").type, FrameType::Unknown);
+    EXPECT_EQ(parse_frame("WT:0:60:0:CT:0:3:1:EVplug:3089.62:0.00:").type, FrameType::Unknown);
+    EXPECT_EQ(parse_frame("WT:0:1:43:CT:0:3:60:EVplug:3089.62:0.00:").type, FrameType::Unknown);
+    EXPECT_EQ(parse_frame("WT:-1:0:0:CT:0:3:1:EVplug:3089.62:0.00:").type, FrameType::Unknown);
+    EXPECT_EQ(parse_frame("WT:0:1:43:CT:0:3:1:Other:3089.62:0.00:").type, FrameType::Unknown);
+    EXPECT_EQ(parse_frame("WT:0:1:43:CT:0:3:1:EVplug:-5.0:0.00:").type, FrameType::Unknown);
+    EXPECT_EQ(parse_frame("WT:0:1:43:CT:0:3:1:EVplug:abc:0.00:").type, FrameType::Unknown);
+}
+
 TEST(GreenupProtocolTest, SanitizesRfidUidsAndFormatsCommands) {
     EXPECT_EQ(format_rfid_id_lp("04a1b2c3\r\n"), "RFIDIdLP:04A1B2C3");
     EXPECT_EQ(format_rfid_id("dead-beef "), "RFIDId:DEAD-BEEF");

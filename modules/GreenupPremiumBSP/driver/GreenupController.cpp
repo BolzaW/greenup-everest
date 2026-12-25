@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
 
 namespace greenup {
 
@@ -668,6 +669,17 @@ void GreenupController::run_connected_loop() {
             log(LogLevel::Debug, "RX <- " + frame.raw_line);
         } else {
             log(LogLevel::Info, "RX <- " + frame.raw_line);
+        }
+
+        if (frame.type == FrameType::CurrentPhase) {
+            log(LogLevel::Info,
+                "Detected charge phase mode: " + frame.text_value + " (" + std::to_string(frame.int_value) + "P)");
+        } else if (frame.type == FrameType::WaitingTime) {
+            const auto& s = frame.session_summary;
+            char buf[160];
+            std::snprintf(buf, sizeof(buf), "Session summary (%s): wait=%ds charge=%ds hp_W=%.2f hc_W=%.2f",
+                          frame.text_value.c_str(), s.waiting_time_s, s.charging_time_s, s.hp_power_W, s.hc_power_W);
+            log(LogLevel::Info, buf);
         }
 
         if (active_sync.has_value() && frame.type == *active_sync->expected_reply) {

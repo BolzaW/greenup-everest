@@ -171,7 +171,7 @@ jobs:
 
       - name: Cache built everest-core dist
         id: cache_everest
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             everest-core/build/dist

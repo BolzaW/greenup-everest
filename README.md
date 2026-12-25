@@ -33,7 +33,7 @@ If you own a Legrand Green'up Premium charging station, your SD card has failed,
 
 It provides two native EVerest C++17 modules:
 
-1. **`GreenupPremiumBSP`** ([module docs](modules/GreenupPremiumBSP/docs/index.rst)) — One instance per ATmega2560 power board (automatic `right` / `left` side matching on dual-point stations):
+1. **`GreenupPremiumBSP`** ([module docs](modules/GreenupPremiumBSP/docs/index.rst), [FM:6 serial protocol](docs/LEGRAND_SERIAL_PROTOCOL.md)) — One instance per ATmega2560 power board (automatic `right` / `left` side matching on dual-point stations):
    - `board_support` (`evse_board_support`): Type 2S Control Pilot state machine, PWM/current modulation (`CC:%02d`), contactor state, and hardware/RCD fault reporting (including 6 mA DC RDC-DD).
    - `powermeter` (`powermeter`): prioritizes external RS485 MID meter telemetry (`Ener:`, `Volt:`, `Freq:`, `MP:`) with automatic fallback to monotonic trapezoidal energy integration from onboard current measurements (`CCI:`).
    - `connector_lock` (`connector_lock`): motorized Type 2S lock control including OCPP `UnlockConnector`.

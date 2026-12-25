@@ -21,6 +21,15 @@ bool is_dom_energized_state(ChargerState st) {
     return st == ChargerState::G || st == ChargerState::H;
 }
 
+bool is_dom_active_state(ChargerState st) {
+    return st == ChargerState::F || st == ChargerState::G || st == ChargerState::H;
+}
+
+bool is_fault_state(ChargerState st) {
+    return st == ChargerState::R || st == ChargerState::S || st == ChargerState::T || st == ChargerState::U ||
+           st == ChargerState::V;
+}
+
 } // namespace
 
 GreenupStateMapper::GreenupStateMapper(StateMapperActions actions, DomSocketMode dom_mode) :
@@ -262,6 +271,7 @@ void GreenupStateMapper::on_connected(const ChargerIdentity& identity) {
         identity_ = identity;
         t2s_last_sent_amps_.reset();
         t2s_remote_badge_pending_ = false;
+        t2s_preempt_from_dom_pending_ = false;
         dom_remote_badge_pending_ = false;
         rfid_lp_sent_ = false;
 
@@ -310,6 +320,7 @@ void GreenupStateMapper::on_disconnected(const std::string& reason) {
         state_ = ChargerState::Disconnected;
         t2s_badge_armed_ = false;
         t2s_remote_badge_pending_ = false;
+        t2s_preempt_from_dom_pending_ = false;
         dom_remote_badge_pending_ = false;
         t2s_preparing_ = false;
         dom_preparing_ = false;
@@ -355,6 +366,24 @@ void GreenupStateMapper::on_frame(const ParsedFrame& frame) {
         case FrameType::CableAmpacity:
             emit_pp_ampacity_locked(map_pp_ampacity(frame.int_value), cb);
             break;
+        case FrameType::ControlPilotVoltage:
+            // Under FM:6 (RFIDE=1), the ATmega does not refresh T2S plug detection while
+            // running a DOM 2P+T session (State:F/G/H), so react to polled CP? responses.
+            if (is_dom_active_state(state_)) {
+                const bool cp_plugged = (frame.int_value == 9 || frame.int_value == 6 || frame.int_value == 3);
+                if (cp_plugged) {
+                    t2s_preparing_ = true;
+                    emit_t2s_cp_locked(BspEventKind::B, cb);
+                    if (connected_ && (!last_pp_ampacity_.has_value() || *last_pp_ampacity_ == PpAmpacity::None)) {
+                        cb.commands.emplace_back(std::string(cmd::kPpQuery), false);
+                    }
+                } else if (frame.int_value == 12 && t2s_preparing_ && !t2s_preempt_from_dom_pending_) {
+                    t2s_preparing_ = false;
+                    emit_t2s_cp_locked(BspEventKind::A, cb);
+                    emit_pp_ampacity_locked(PpAmpacity::None, cb);
+                }
+            }
+            break;
         case FrameType::StopButtonFlag:
             // Short front-panel Stop press (`SBF:0`) outside a driver-initiated stop
             if (!frame.bool_value && !driver_initiated_t2s_stop_ &&
@@ -393,6 +422,9 @@ void GreenupStateMapper::handle_error_code_locked(int code, PendingCallbacks& cb
 
 void GreenupStateMapper::handle_ocpp_status_locked(OcppStatusKind status, PendingCallbacks& cb) {
     switch (status) {
+    case OcppStatusKind::Preparing:
+        // Standalone Preparing is emitted when a badge is presented before any plug is inserted.
+        break;
     case OcppStatusKind::PreparingT2S:
         t2s_preparing_ = true;
         dom_preparing_ = false;
@@ -411,6 +443,10 @@ void GreenupStateMapper::handle_ocpp_status_locked(OcppStatusKind status, Pendin
         }
         break;
     case OcppStatusKind::PreparingDOM:
+        if (t2s_remote_badge_pending_) {
+            // Ignore transient Preparing-DOM emitted right after stopping DOM for a T2S preemption.
+            break;
+        }
         dom_preparing_ = true;
         t2s_preparing_ = false;
         if (state_ == ChargerState::A) {
@@ -419,6 +455,9 @@ void GreenupStateMapper::handle_ocpp_status_locked(OcppStatusKind status, Pendin
         }
         break;
     case OcppStatusKind::Available:
+        if (t2s_remote_badge_pending_) {
+            break;
+        }
         t2s_preparing_ = false;
         dom_preparing_ = false;
         rfid_lp_sent_ = false;
@@ -455,23 +494,45 @@ void GreenupStateMapper::handle_state_transition_locked(ChargerState new_state, 
 
     switch (new_state) {
     case ChargerState::A:
-        t2s_preparing_ = false;
         dom_preparing_ = false;
-        rfid_lp_sent_ = false;
-        t2s_badge_armed_ = false;
-        t2s_remote_badge_pending_ = false;
         dom_remote_badge_pending_ = false;
-        rfid_lp_sent_ = false;
         driver_initiated_t2s_stop_ = false;
         driver_initiated_dom_stop_ = false;
         t2s_last_sent_amps_.reset();
+
+        set_dom_relay_locked(false, cb);
+        emit_dom_cp_locked(BspEventKind::A, cb);
+
+        if (t2s_preempt_from_dom_pending_) {
+            // Complete DOM -> T2S preemption without pulsing T2S CP back to A.
+            t2s_preempt_from_dom_pending_ = false;
+            t2s_preparing_ = true;
+            t2s_remote_badge_pending_ = true;
+            rfid_lp_sent_ = false;
+            t2s_badge_armed_ = false;
+            if (dom_pending_disable_ && !dom_enabled_ && dom_mode_ == DomSocketMode::Evse) {
+                dom_pending_disable_ = false;
+                cb.commands.emplace_back(std::string(cmd::kDomDisable), false);
+            }
+            cb.commands.emplace_back(format_rfid_id_lp("REMOTE"), false);
+            cb.commands.emplace_back(format_rfid_auth(1), false);
+            cb.commands.emplace_back(format_rfid_id("REMOTE"), false);
+            break;
+        }
+
+        t2s_preparing_ = false;
+        rfid_lp_sent_ = false;
+        t2s_badge_armed_ = false;
+        t2s_remote_badge_pending_ = false;
 
         set_t2s_relay_locked(false, cb);
         emit_t2s_cp_locked(BspEventKind::A, cb);
         emit_pp_ampacity_locked(PpAmpacity::None, cb);
 
-        set_dom_relay_locked(false, cb);
-        emit_dom_cp_locked(BspEventKind::A, cb);
+        // Some fault auto-recovery paths return to State:A without resetting the board's RFID state.
+        if (connected_ && is_fault_state(prev)) {
+            cb.commands.emplace_back(format_rfid_auth(3), false);
+        }
 
         if (t2s_pending_disable_ && !t2s_enabled_) {
             t2s_pending_disable_ = false;
@@ -683,6 +744,7 @@ void GreenupStateMapper::t2s_enable(bool enabled) {
             t2s_pwm_running_ = false;
             t2s_cached_duty_.reset();
             t2s_pending_amps_.reset();
+            t2s_preempt_from_dom_pending_ = false;
             driver_initiated_t2s_stop_ = true;
             cb.commands.emplace_back(std::string(cmd::kChargeAuthNok), false);
             if (state_ == ChargerState::A) {
@@ -726,6 +788,18 @@ void GreenupStateMapper::t2s_pwm_on(double duty_percent) {
             return;
         }
 
+        // Case 1b: Preempt an active DOM 2P+T session after polled CP? detected T2S plug-in
+        if (is_dom_active_state(state_) && t2s_preparing_) {
+            if (!t2s_preempt_from_dom_pending_) {
+                t2s_preempt_from_dom_pending_ = true;
+                driver_initiated_dom_stop_ = true;
+                cb.commands.emplace_back(std::string(cmd::kChargeAuthNok), false);
+                cb.commands.emplace_back(format_rfid_auth(3), false);
+            }
+            flush_callbacks(cb);
+            return;
+        }
+
         // Case 2: Already past State:A (B, C, D, E, I, J)
         if (!t2s_last_sent_amps_.has_value() || *t2s_last_sent_amps_ != *amps_opt) {
             const std::string cc_cmd =
@@ -745,6 +819,7 @@ void GreenupStateMapper::t2s_cp_state_x1() {
         t2s_pwm_running_ = false;
         t2s_cached_duty_.reset();
         t2s_pending_amps_.reset();
+        t2s_preempt_from_dom_pending_ = false;
         if (!connected_) {
             return;
         }
@@ -763,6 +838,7 @@ void GreenupStateMapper::t2s_cp_state_f() {
         t2s_pwm_running_ = false;
         t2s_cached_duty_.reset();
         t2s_pending_amps_.reset();
+        t2s_preempt_from_dom_pending_ = false;
         driver_initiated_t2s_stop_ = true;
         if (!connected_) {
             return;
@@ -809,6 +885,7 @@ void GreenupStateMapper::t2s_unlock() {
         t2s_cached_duty_.reset();
         t2s_pending_amps_.reset();
         t2s_remote_badge_pending_ = false;
+        t2s_preempt_from_dom_pending_ = false;
 
         if (state_ == ChargerState::B || state_ == ChargerState::I || state_ == ChargerState::J ||
             state_ == ChargerState::K) {

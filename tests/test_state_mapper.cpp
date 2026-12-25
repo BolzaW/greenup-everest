@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-#include "AtmegaFm6Simulator.hpp"
 #include "GreenupController.hpp"
 #include "GreenupStateMapper.hpp"
+#include "SimBoardFixture.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -360,7 +360,7 @@ template <typename Predicate> bool wait_until(Predicate&& pred, int timeout_ms =
 }
 
 TEST(GreenupStateMapperTest, EndToEndPtyRemoteStartChargeStateIStopAndFaultRecovery) {
-    AtmegaFm6Simulator sim{};
+    SimBoardFixture sim{};
     ASSERT_TRUE(sim.start());
 
     RecordedActions rec;
@@ -393,7 +393,7 @@ TEST(GreenupStateMapperTest, EndToEndPtyRemoteStartChargeStateIStopAndFaultRecov
     GreenupStateMapper live_mapper(std::move(live_actions), DomSocketMode::Disabled);
 
     ControllerConfig cfg{};
-    cfg.serial_port = sim.slave_path();
+    cfg.serial_port = sim.port_path();
     cfg.command_timeout_ms = 300;
     cfg.bootloader_wait_ms = 50;
     cfg.reconnect_delay_ms = 50;
@@ -413,37 +413,38 @@ TEST(GreenupStateMapperTest, EndToEndPtyRemoteStartChargeStateIStopAndFaultRecov
     ASSERT_TRUE(wait_until([&]() { return connected.load(); }));
 
     // 1. User plugs EV (unlocked Preparing-T2S)
-    sim.simulate_t2s_plug_in(32);
+    sim.engine().plug_t2s(32);
     ASSERT_TRUE(wait_until([&]() {
         std::lock_guard<std::mutex> lock(rec.mtx);
         return !rec.events.empty() && rec.events.back().second == BspEventKind::B;
     }));
-    EXPECT_FALSE(sim.cable_locked());
+    EXPECT_FALSE(sim.snapshot().cable_locked);
 
-    // 2. RemoteStart (EvseManager calls pwm_on(26.67%) = 16A)
+    // 2. RemoteStart (EvseManager calls pwm_on(26.67%) = 16A) + EV closes S2 -> State:E
     live_mapper.t2s_pwm_on(26.67);
+    ASSERT_TRUE(wait_until([&]() { return sim.snapshot().cable_locked; }));
+    sim.engine().ev_request_charge();
     ASSERT_TRUE(wait_until([&]() { return live_mapper.t2s_relay_on(); }));
-    EXPECT_EQ(sim.current_state(), ChargerState::E);
-    EXPECT_EQ(sim.current_setpoint_A(), 16);
-    EXPECT_TRUE(sim.cable_locked());
+    EXPECT_EQ(sim.snapshot().state, ChargerState::E);
+    EXPECT_EQ(sim.snapshot().cc, 16);
+    EXPECT_TRUE(sim.snapshot().cable_locked);
 
     // 3. EV suspends (State:I) -> PowerOff + B
-    sim.simulate_ev_suspend();
+    sim.engine().ev_suspend_charge();
     ASSERT_TRUE(wait_until([&]() { return !live_mapper.t2s_relay_on(); }));
 
     // 4. Stop & unlock from State:I -> returns cleanly to State:A (unlocked)
     live_mapper.t2s_cp_state_x1();
     live_mapper.t2s_unlock();
-    ASSERT_TRUE(wait_until([&]() { return sim.current_state() == ChargerState::A && !sim.cable_locked(); }));
+    ASSERT_TRUE(wait_until([&]() { return sim.snapshot().state == ChargerState::A && !sim.snapshot().cable_locked; }));
 
     // 5. RCD 6 mA DC fault -> State:S + E:0015 -> ac_rcd/DC raised -> cleared on E:0000
-    sim.simulate_fault(ChargerState::S, 15);
+    sim.engine().inject_fault(15, ChargerState::S);
     ASSERT_TRUE(wait_until([&]() {
         std::lock_guard<std::mutex> lock(rec.mtx);
         return rec.has_raised(TargetSlot::BoardSupport, "ac_rcd/DC");
     }));
-    sim.send_unsolicited_line("E:0000");
-    sim.send_unsolicited_line("State:A");
+    sim.engine().clear_fault();
     ASSERT_TRUE(wait_until([&]() {
         std::lock_guard<std::mutex> lock(rec.mtx);
         return rec.has_cleared(TargetSlot::BoardSupport, "ac_rcd/DC");
@@ -454,10 +455,10 @@ TEST(GreenupStateMapperTest, EndToEndPtyRemoteStartChargeStateIStopAndFaultRecov
 }
 
 TEST(GreenupStateMapperTest, DomesticSocketRemoteStartAndRemoteStopReleasesToStateA) {
-    SimulatorConfig sim_cfg{};
+    greenup::sim::BoardConfig sim_cfg{};
     sim_cfg.reference = "059044";
     sim_cfg.dom_enabled = true;
-    AtmegaFm6Simulator sim(sim_cfg);
+    SimBoardFixture sim(sim_cfg);
     ASSERT_TRUE(sim.start());
 
     RecordedActions rec;
@@ -477,7 +478,7 @@ TEST(GreenupStateMapperTest, DomesticSocketRemoteStartAndRemoteStopReleasesToSta
     GreenupStateMapper live_mapper(std::move(live_actions), DomSocketMode::Evse);
 
     ControllerConfig cfg{};
-    cfg.serial_port = sim.slave_path();
+    cfg.serial_port = sim.port_path();
     cfg.dom_socket_mode = DomSocketMode::Evse;
     cfg.command_timeout_ms = 300;
     cfg.bootloader_wait_ms = 50;
@@ -496,20 +497,20 @@ TEST(GreenupStateMapperTest, DomesticSocketRemoteStartAndRemoteStopReleasesToSta
     ASSERT_TRUE(wait_until([&]() { return connected.load(); }));
 
     // 1. Plug in 2P+T -> Preparing-DOM -> DomBoardSupport emits B
-    sim.simulate_dom_plug_in();
+    sim.engine().plug_dom();
     ASSERT_TRUE(wait_until([&]() {
         std::lock_guard<std::mutex> lock(rec.mtx);
         return rec.has_event(TargetSlot::DomBoardSupport, BspEventKind::B);
     }));
 
-    // 2. RemoteStart on DOM -> dom_pwm_on(50%) -> State:F -> CAUOK -> State:G (dom_relay_on)
+    // 2. RemoteStart on DOM -> dom_pwm_on(50%) -> State:F -> CAUOK -> State:H (dom_relay_on)
     live_mapper.dom_pwm_on(50.0);
     ASSERT_TRUE(wait_until([&]() { return live_mapper.dom_relay_on(); }));
-    EXPECT_EQ(sim.current_state(), ChargerState::G);
+    EXPECT_EQ(sim.snapshot().state, ChargerState::H);
 
     // 3. RemoteStop on DOM (dom_cp_state_x1 without connector_lock) -> CAUNOK + RFIDA:3 -> State:A
     live_mapper.dom_cp_state_x1();
-    ASSERT_TRUE(wait_until([&]() { return sim.current_state() == ChargerState::A && !live_mapper.dom_relay_on(); }));
+    ASSERT_TRUE(wait_until([&]() { return sim.snapshot().state == ChargerState::A && !live_mapper.dom_relay_on(); }));
 
     ctrl->stop();
     sim.stop();
@@ -656,6 +657,81 @@ TEST(GreenupStateMapperTest, ReEmitsCachedBspStateOnEnableForHotBootAndReEnable)
     mapper.dom_enable(true);
     EXPECT_TRUE(rec.has_command("2PCOK"));
     EXPECT_TRUE(rec.has_event(TargetSlot::DomBoardSupport, BspEventKind::B));
+}
+
+TEST(GreenupStateMapperTest, HandlesStandalonePreparingAndResetsRfidAfterFaultRecovery) {
+    RecordedActions rec;
+    GreenupStateMapper mapper(rec.make_callbacks(), DomSocketMode::Disabled);
+    mapper.on_connected(make_default_identity(ChargerState::A));
+
+    // Standalone OCPPStatus:Preparing must be ignored without altering CP state
+    rec.clear_records();
+    mapper.on_frame(parse_frame("OCPPStatus:Preparing"));
+    EXPECT_TRUE(rec.events.empty());
+    EXPECT_TRUE(rec.commands.empty());
+
+    // Fault state R (e.g. E:0009 diode fault) auto-recovering to State:A emits RFIDA:3
+    mapper.on_frame(parse_frame("State:R"));
+    mapper.on_frame(parse_frame("E:0009"));
+    rec.clear_records();
+    mapper.on_frame(parse_frame("E:0000"));
+    mapper.on_frame(parse_frame("State:A"));
+    EXPECT_TRUE(rec.has_command("RFIDA:3"));
+}
+
+TEST(GreenupStateMapperTest, PreemptsActiveDomSessionViaPolledCpVoltage) {
+    RecordedActions rec;
+    GreenupStateMapper mapper(rec.make_callbacks(), DomSocketMode::Evse);
+    auto id = make_default_identity(ChargerState::A);
+    id.dom_enabled = true;
+    mapper.on_connected(id);
+
+    // Enter active DOM charging (State:H)
+    mapper.on_frame(parse_frame("State:F"));
+    mapper.on_frame(parse_frame("State:H"));
+    EXPECT_TRUE(mapper.dom_relay_on());
+
+    // Polled CP:9 detects T2S plug-in during DOM session without stopping DOM yet
+    rec.clear_records();
+    mapper.on_frame(parse_frame("CP:9"));
+    EXPECT_TRUE(rec.has_event(TargetSlot::BoardSupport, BspEventKind::B));
+    EXPECT_TRUE(rec.has_command("PP?"));
+    EXPECT_FALSE(rec.has_event(TargetSlot::DomBoardSupport, BspEventKind::A));
+    EXPECT_TRUE(mapper.dom_relay_on());
+
+    // Unplugging before start (CP:12) returns T2S to A cleanly
+    rec.clear_records();
+    mapper.on_frame(parse_frame("CP:12"));
+    EXPECT_TRUE(rec.has_event(TargetSlot::BoardSupport, BspEventKind::A));
+    EXPECT_TRUE(mapper.dom_relay_on());
+
+    // Re-plug (CP:9) then start T2S -> stops DOM with CAUNOK + RFIDA:3
+    mapper.on_frame(parse_frame("CP:9"));
+    rec.clear_records();
+    mapper.t2s_pwm_on(26.7); // ~16A
+    ASSERT_EQ(rec.commands.size(), 2U);
+    EXPECT_EQ(rec.commands[0].first, "CAUNOK");
+    EXPECT_EQ(rec.commands[1].first, "RFIDA:3");
+
+    // When ATmega returns to State:A (followed by stale Preparing-DOM), T2S stays Preparing
+    // and REMOTE badge sequence is issued immediately
+    rec.clear_records();
+    mapper.on_frame(parse_frame("State:A"));
+    mapper.on_frame(parse_frame("OCPPStatus:Preparing-DOM"));
+    EXPECT_TRUE(rec.has_event(TargetSlot::DomBoardSupport, BspEventKind::PowerOff));
+    EXPECT_TRUE(rec.has_event(TargetSlot::DomBoardSupport, BspEventKind::A));
+    EXPECT_FALSE(rec.has_event(TargetSlot::BoardSupport, BspEventKind::A));
+    ASSERT_EQ(rec.commands.size(), 3U);
+    EXPECT_EQ(rec.commands[0].first, "RFIDIdLP:REMOTE");
+    EXPECT_EQ(rec.commands[1].first, "RFIDA:1");
+    EXPECT_EQ(rec.commands[2].first, "RFIDId:REMOTE");
+
+    // Arrival in State:B flushes CC: + CAUOK
+    rec.clear_records();
+    mapper.on_frame(parse_frame("State:B"));
+    ASSERT_EQ(rec.commands.size(), 2U);
+    EXPECT_EQ(rec.commands[0].first, "CC:16");
+    EXPECT_EQ(rec.commands[1].first, "CAUOK");
 }
 
 } // namespace

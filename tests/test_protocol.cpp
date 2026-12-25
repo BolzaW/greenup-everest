@@ -224,5 +224,19 @@ TEST(GreenupProtocolTest, SanitizesRfidUidsAndFormatsCommands) {
     EXPECT_EQ(format_modbus_dlma(false), "ModbusDLMA:0");
 }
 
+TEST(GreenupProtocolTest, ParsesStandaloneOcppPreparingStatus) {
+    auto preparing = parse_frame("OCPPStatus:Preparing");
+    EXPECT_EQ(preparing.type, FrameType::OcppStatus);
+    EXPECT_EQ(preparing.ocpp_status, OcppStatusKind::Preparing);
+
+    auto prep_t2s = parse_frame("OCPPStatus:Preparing-T2S");
+    EXPECT_EQ(prep_t2s.type, FrameType::OcppStatus);
+    EXPECT_EQ(prep_t2s.ocpp_status, OcppStatusKind::PreparingT2S);
+
+    auto prep_dom = parse_frame("OCPPStatus:Preparing-DOM");
+    EXPECT_EQ(prep_dom.type, FrameType::OcppStatus);
+    EXPECT_EQ(prep_dom.ocpp_status, OcppStatusKind::PreparingDOM);
+}
+
 } // namespace
 } // namespace greenup

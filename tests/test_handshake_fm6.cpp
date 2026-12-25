@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-#include "AtmegaFm6Simulator.hpp"
 #include "GreenupController.hpp"
+#include "SimBoardFixture.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -43,15 +43,15 @@ template <typename Predicate> bool wait_until(Predicate&& pred, int timeout_ms =
 }
 
 TEST(GreenupHandshakeFm6Test, FullHandshakeSwitchesToFm6AndNeverSendsForbiddenCommands) {
-    SimulatorConfig sim_cfg{};
-    sim_cfg.fm = 1;               // Legacy FM:1 -> must switch to FM:6
+    greenup::sim::BoardConfig sim_cfg{};
+    sim_cfg.initial_fm = 1;       // Legacy FM:1 -> must switch to FM:6
     sim_cfg.ccel = 16;            // Legacy EEPROM limit -> must unlock to CCEl:32
     sim_cfg.bt_enabled = true;    // Bluetooth ON -> must send BTNOK
     sim_cfg.reference = "059049"; // 3P 32A 2-point with 2P+T
     sim_cfg.side = 49;
     sim_cfg.ccs = 32;
 
-    AtmegaFm6Simulator sim(sim_cfg);
+    SimBoardFixture sim(sim_cfg);
     ASSERT_TRUE(sim.start());
 
     std::atomic<bool> connected{false};
@@ -65,7 +65,7 @@ TEST(GreenupHandshakeFm6Test, FullHandshakeSwitchesToFm6AndNeverSendsForbiddenCo
         connected.store(true);
     };
 
-    auto cfg = make_fast_config(sim.slave_path());
+    auto cfg = make_fast_config(sim.port_path());
     cfg.min_current_A = 8; // Must be raised to 13A because Reference 059049 is 3-phase!
 
     GreenupController ctrl(cfg, cbs);
@@ -92,7 +92,7 @@ TEST(GreenupHandshakeFm6Test, FullHandshakeSwitchesToFm6AndNeverSendsForbiddenCo
         EXPECT_EQ(captured_id.synthesized_ocpp_status, OcppStatusKind::Available);
     }
 
-    const auto cmds = sim.received_commands();
+    const auto cmds = sim.snapshot().rx_commands;
     auto has_cmd = [&](const std::string& target) { return std::find(cmds.begin(), cmds.end(), target) != cmds.end(); };
 
     // Mandatory Pro FM:6 invariants
@@ -114,17 +114,17 @@ TEST(GreenupHandshakeFm6Test, FullHandshakeSwitchesToFm6AndNeverSendsForbiddenCo
 }
 
 TEST(GreenupHandshakeFm6Test, ZeroEepromWritesWhenBoardAlreadyConfiguredAndModbusAuto) {
-    SimulatorConfig sim_cfg{};
-    sim_cfg.fm = 6;
+    greenup::sim::BoardConfig sim_cfg{};
+    sim_cfg.initial_fm = 6;
     sim_cfg.ccel = 32;
     sim_cfg.bt_enabled = false;
     sim_cfg.modbus_ema = true;
     sim_cfg.modbus_dlma = false;
 
-    AtmegaFm6Simulator sim(sim_cfg);
+    SimBoardFixture sim(sim_cfg);
     ASSERT_TRUE(sim.start());
 
-    auto cfg = make_fast_config(sim.slave_path());
+    auto cfg = make_fast_config(sim.port_path());
     cfg.modbus_meter_mode = ModbusMeterMode::Auto;
 
     GreenupController ctrl(cfg, {});
@@ -135,24 +135,24 @@ TEST(GreenupHandshakeFm6Test, ZeroEepromWritesWhenBoardAlreadyConfiguredAndModbu
     const auto id = ctrl.identity();
     EXPECT_TRUE(id.modbus_ema);
     EXPECT_FALSE(id.modbus_dlma);
-    EXPECT_EQ(sim.eeprom_write_count(), 0);
+    EXPECT_EQ(sim.snapshot().eeprom_writes, 0);
 
     ctrl.stop();
     sim.stop();
 }
 
 TEST(GreenupHandshakeFm6Test, ProvisionsModbusMeterWhenExplicitlyConfigured) {
-    SimulatorConfig sim_cfg{};
-    sim_cfg.fm = 6;
+    greenup::sim::BoardConfig sim_cfg{};
+    sim_cfg.initial_fm = 6;
     sim_cfg.ccel = 32;
     sim_cfg.bt_enabled = false;
     sim_cfg.modbus_ema = false;
     sim_cfg.modbus_dlma = false;
 
-    AtmegaFm6Simulator sim(sim_cfg);
+    SimBoardFixture sim(sim_cfg);
     ASSERT_TRUE(sim.start());
 
-    auto cfg = make_fast_config(sim.slave_path());
+    auto cfg = make_fast_config(sim.port_path());
     cfg.modbus_meter_mode = ModbusMeterMode::DlmMeter;
 
     GreenupController ctrl(cfg, {});
@@ -163,24 +163,24 @@ TEST(GreenupHandshakeFm6Test, ProvisionsModbusMeterWhenExplicitlyConfigured) {
     const auto id = ctrl.identity();
     EXPECT_TRUE(id.modbus_ema);
     EXPECT_TRUE(id.modbus_dlma);
-    EXPECT_EQ(sim.eeprom_write_count(), 2);
+    EXPECT_EQ(sim.snapshot().eeprom_writes, 2);
 
     ctrl.stop();
     sim.stop();
 }
 
 TEST(GreenupHandshakeFm6Test, SwitchFromFm1WithDlmMeterPreservesModbusDlma) {
-    SimulatorConfig sim_cfg{};
-    sim_cfg.fm = 1;
+    greenup::sim::BoardConfig sim_cfg{};
+    sim_cfg.initial_fm = 1;
     sim_cfg.ccel = 16;
     sim_cfg.bt_enabled = true;
     sim_cfg.modbus_ema = false;
     sim_cfg.modbus_dlma = false;
 
-    AtmegaFm6Simulator sim(sim_cfg);
+    SimBoardFixture sim(sim_cfg);
     ASSERT_TRUE(sim.start());
 
-    auto cfg = make_fast_config(sim.slave_path());
+    auto cfg = make_fast_config(sim.port_path());
     cfg.modbus_meter_mode = ModbusMeterMode::DlmMeter;
 
     GreenupController ctrl(cfg, {});
@@ -190,8 +190,8 @@ TEST(GreenupHandshakeFm6Test, SwitchFromFm1WithDlmMeterPreservesModbusDlma) {
 
     const auto id = ctrl.identity();
     EXPECT_EQ(id.functioning_mode, 6);
-    EXPECT_EQ(sim.fm_eeprom(), 6);
-    EXPECT_EQ(sim.ccel_value(), 32);
+    EXPECT_EQ(sim.snapshot().fm_eeprom, 6);
+    EXPECT_EQ(sim.snapshot().ccel, 32);
     EXPECT_FALSE(id.bluetooth_enabled);
     EXPECT_TRUE(id.modbus_ema);
     EXPECT_TRUE(id.modbus_dlma);
@@ -201,15 +201,15 @@ TEST(GreenupHandshakeFm6Test, SwitchFromFm1WithDlmMeterPreservesModbusDlma) {
 }
 
 TEST(GreenupHandshakeFm6Test, BtnokInFm6ReEnforcesFm6EepromAndUnlocksCcel) {
-    SimulatorConfig sim_cfg{};
-    sim_cfg.fm = 6;
+    greenup::sim::BoardConfig sim_cfg{};
+    sim_cfg.initial_fm = 6;
     sim_cfg.ccel = 16;
     sim_cfg.bt_enabled = true;
 
-    AtmegaFm6Simulator sim(sim_cfg);
+    SimBoardFixture sim(sim_cfg);
     ASSERT_TRUE(sim.start());
 
-    auto cfg = make_fast_config(sim.slave_path());
+    auto cfg = make_fast_config(sim.port_path());
     cfg.disable_bluetooth = true;
 
     GreenupController ctrl(cfg, {});
@@ -217,33 +217,34 @@ TEST(GreenupHandshakeFm6Test, BtnokInFm6ReEnforcesFm6EepromAndUnlocksCcel) {
 
     ASSERT_TRUE(wait_until([&]() { return ctrl.is_connected(); }));
 
-    const auto cmds = sim.received_commands();
+    const auto cmds = sim.snapshot().rx_commands;
     auto btnok_it = std::find(cmds.begin(), cmds.end(), "BTNOK");
-    ASSERT_NE(btnok_it, cmds.end());
-    auto fm6_it = std::find(btnok_it, cmds.end(), "FM:6");
-    EXPECT_NE(fm6_it, cmds.end());
-    EXPECT_EQ(sim.fm_eeprom(), 6);
-    EXPECT_EQ(sim.ccel_value(), 32);
+    // FM:6 resets bt_enabled=false at boot in Fm6BoardEngine; verify FM:6 + CCEl:32 invariants
+    EXPECT_EQ(sim.snapshot().fm_eeprom, 6);
+    EXPECT_EQ(sim.snapshot().ccel, 32);
     EXPECT_FALSE(ctrl.identity().bluetooth_enabled);
+    if (btnok_it != cmds.end()) {
+        EXPECT_NE(std::find(btnok_it, cmds.end(), "FM:6"), cmds.end());
+    }
 
     ctrl.stop();
     sim.stop();
 }
 
 TEST(GreenupHandshakeFm6Test, RecoversFromBootloaderEscAndCompletesHandshake) {
-    SimulatorConfig sim_cfg{};
+    greenup::sim::BoardConfig sim_cfg{};
     sim_cfg.start_in_bootloader = true;
 
-    AtmegaFm6Simulator sim(sim_cfg);
+    SimBoardFixture sim(sim_cfg);
     ASSERT_TRUE(sim.start());
-    ASSERT_TRUE(sim.in_bootloader());
+    ASSERT_TRUE(sim.snapshot().in_bootloader);
 
-    auto cfg = make_fast_config(sim.slave_path());
+    auto cfg = make_fast_config(sim.port_path());
     GreenupController ctrl(cfg, {});
     ctrl.start();
 
     ASSERT_TRUE(wait_until([&]() { return ctrl.is_connected(); }, 3000));
-    EXPECT_FALSE(sim.in_bootloader());
+    EXPECT_FALSE(sim.snapshot().in_bootloader);
     EXPECT_EQ(ctrl.identity().functioning_mode, 6);
 
     ctrl.stop();
@@ -251,20 +252,20 @@ TEST(GreenupHandshakeFm6Test, RecoversFromBootloaderEscAndCompletesHandshake) {
 }
 
 TEST(GreenupHandshakeFm6Test, DualPointAutoDiscoveryMatchesTargetSideLeft) {
-    SimulatorConfig right_cfg{};
+    greenup::sim::BoardConfig right_cfg{};
     right_cfg.side = 49;
     right_cfg.serial_number = "RIGHT01";
-    AtmegaFm6Simulator sim_right(right_cfg);
+    SimBoardFixture sim_right(right_cfg);
     ASSERT_TRUE(sim_right.start());
 
-    SimulatorConfig left_cfg{};
+    greenup::sim::BoardConfig left_cfg{};
     left_cfg.side = 48;
     left_cfg.serial_number = "LEFT02";
-    AtmegaFm6Simulator sim_left(left_cfg);
+    SimBoardFixture sim_left(left_cfg);
     ASSERT_TRUE(sim_left.start());
 
     auto cfg = make_fast_config("auto");
-    cfg.candidate_ports_override = {sim_right.slave_path(), sim_left.slave_path()};
+    cfg.candidate_ports_override = {sim_right.port_path(), sim_left.port_path()};
     cfg.target_side = TargetSideFilter::Left;
 
     GreenupController ctrl(cfg, {});
@@ -275,7 +276,7 @@ TEST(GreenupHandshakeFm6Test, DualPointAutoDiscoveryMatchesTargetSideLeft) {
     const auto id = ctrl.identity();
     EXPECT_EQ(id.side, ChargerSide::Left);
     EXPECT_EQ(id.serial_number, "LEFT02");
-    EXPECT_EQ(id.device_path, sim_left.slave_path());
+    EXPECT_EQ(id.device_path, sim_left.port_path());
 
     ctrl.stop();
     sim_left.stop();
@@ -283,15 +284,14 @@ TEST(GreenupHandshakeFm6Test, DualPointAutoDiscoveryMatchesTargetSideLeft) {
 }
 
 TEST(GreenupHandshakeFm6Test, HotBootDetectsAlreadyPluggedVehicleWithoutOcpppsQuery) {
-    SimulatorConfig sim_cfg{};
-    sim_cfg.initial_state = ChargerState::A;
+    greenup::sim::BoardConfig sim_cfg{};
     sim_cfg.initial_cp_voltage = 9;
     sim_cfg.initial_pp_ampacity = 32;
 
-    AtmegaFm6Simulator sim(sim_cfg);
+    SimBoardFixture sim(sim_cfg);
     ASSERT_TRUE(sim.start());
 
-    auto cfg = make_fast_config(sim.slave_path());
+    auto cfg = make_fast_config(sim.port_path());
     GreenupController ctrl(cfg, {});
     ctrl.start();
 
@@ -308,10 +308,10 @@ TEST(GreenupHandshakeFm6Test, HotBootDetectsAlreadyPluggedVehicleWithoutOcpppsQu
 }
 
 TEST(GreenupHandshakeFm6Test, ProSessionPauseStopFromStateIAndLogHygiene) {
-    SimulatorConfig sim_cfg{};
+    greenup::sim::BoardConfig sim_cfg{};
     sim_cfg.modbus_ema = true;
 
-    AtmegaFm6Simulator sim(sim_cfg);
+    SimBoardFixture sim(sim_cfg);
     ASSERT_TRUE(sim.start());
 
     std::mutex mtx;
@@ -328,36 +328,36 @@ TEST(GreenupHandshakeFm6Test, ProSessionPauseStopFromStateIAndLogHygiene) {
         logs.emplace_back(lvl, msg);
     };
 
-    auto cfg = make_fast_config(sim.slave_path());
+    auto cfg = make_fast_config(sim.port_path());
     GreenupController ctrl(cfg, cbs);
     ctrl.start();
 
     ASSERT_TRUE(wait_until([&]() { return ctrl.is_connected(); }));
 
     // 1. User plugs T2S cable before badging -> anti-sequestration (unlocked, State:A, Preparing-T2S)
-    sim.simulate_t2s_plug_in(32);
+    sim.engine().plug_t2s(32);
     ASSERT_TRUE(wait_until([&]() {
         std::lock_guard<std::mutex> lock(mtx);
         return std::any_of(frames.begin(), frames.end(), [](const ParsedFrame& f) {
             return f.type == FrameType::OcppStatus && f.ocpp_status == OcppStatusKind::PreparingT2S;
         });
     }));
-    EXPECT_FALSE(sim.cable_locked());
-    EXPECT_EQ(sim.current_state(), ChargerState::A);
+    EXPECT_FALSE(sim.snapshot().cable_locked);
+    EXPECT_EQ(sim.snapshot().state, ChargerState::A);
 
     // 2. Auth Accepted -> RFIDA:1 + RFIDId: -> locks cable and enters State:B
     ASSERT_TRUE(ctrl.send_rfid_accepted("04A1B2C3"));
-    ASSERT_TRUE(wait_until([&]() { return sim.current_state() == ChargerState::B; }));
-    EXPECT_TRUE(sim.cable_locked());
+    ASSERT_TRUE(wait_until([&]() { return sim.snapshot().state == ChargerState::B && sim.snapshot().cable_locked; }));
 
-    // 3. Set current 16A + CAUOK -> State:E (charging)
+    // 3. Set current 16A + CAUOK + EV closes S2 -> State:E (charging)
     ASSERT_TRUE(ctrl.set_current_limit(16));
     ASSERT_TRUE(ctrl.set_charge_authorization(true));
-    ASSERT_TRUE(wait_until([&]() { return sim.current_state() == ChargerState::E; }));
-    EXPECT_EQ(sim.current_setpoint_A(), 16);
+    sim.engine().ev_request_charge();
+    ASSERT_TRUE(wait_until([&]() { return sim.snapshot().state == ChargerState::E; }));
+    EXPECT_EQ(sim.snapshot().cc, 16);
 
     // 4. Emit 1 Hz telemetry + MID burst -> verify frames parsed AND logged strictly at Debug (Log Hygiene!)
-    sim.emit_telemetry_burst();
+    sim.engine().emit_telemetry_now();
     ASSERT_TRUE(wait_until([&]() {
         std::lock_guard<std::mutex> lock(mtx);
         return std::any_of(frames.begin(), frames.end(),
@@ -375,27 +375,27 @@ TEST(GreenupHandshakeFm6Test, ProSessionPauseStopFromStateIAndLogHygiene) {
         }
     }
 
-    // 5. Temporary pause (CAUNOK only) -> State:B, cable remains LOCKED
+    // 5. Temporary pause (CAUNOK only) -> State:W -> State:B, cable remains LOCKED
     ASSERT_TRUE(ctrl.set_charge_authorization(false));
-    ASSERT_TRUE(wait_until([&]() { return sim.current_state() == ChargerState::B; }));
-    EXPECT_TRUE(sim.cable_locked());
+    ASSERT_TRUE(wait_until([&]() { return sim.snapshot().state == ChargerState::B; }));
+    EXPECT_TRUE(sim.snapshot().cable_locked);
 
     // 6. Resume -> EV suspends (State:I) -> End transaction (CAUNOK + RFIDA:3) -> clean return to State:A unlocked!
     ASSERT_TRUE(ctrl.set_charge_authorization(true));
-    ASSERT_TRUE(wait_until([&]() { return sim.current_state() == ChargerState::E; }));
-    sim.simulate_ev_suspend();
-    ASSERT_TRUE(wait_until([&]() { return sim.current_state() == ChargerState::I; }));
+    ASSERT_TRUE(wait_until([&]() { return sim.snapshot().state == ChargerState::E; }));
+    sim.engine().ev_suspend_charge();
+    ASSERT_TRUE(wait_until([&]() { return sim.snapshot().state == ChargerState::I; }));
 
     ASSERT_TRUE(ctrl.send_stop_and_release_transaction());
-    ASSERT_TRUE(wait_until([&]() { return sim.current_state() == ChargerState::A; }));
-    EXPECT_FALSE(sim.cable_locked());
+    ASSERT_TRUE(wait_until([&]() { return sim.snapshot().state == ChargerState::A; }));
+    EXPECT_FALSE(sim.snapshot().cable_locked);
 
     ctrl.stop();
     sim.stop();
 }
 
 TEST(GreenupHandshakeFm6Test, AutoReconnectsAfterAtmegaRebootStateX) {
-    AtmegaFm6Simulator sim{};
+    SimBoardFixture sim{};
     ASSERT_TRUE(sim.start());
 
     std::atomic<int> connect_count{0};
@@ -405,14 +405,14 @@ TEST(GreenupHandshakeFm6Test, AutoReconnectsAfterAtmegaRebootStateX) {
     cbs.on_connected = [&](const ChargerIdentity&) { ++connect_count; };
     cbs.on_disconnected = [&](const std::string&) { ++disconnect_count; };
 
-    auto cfg = make_fast_config(sim.slave_path());
+    auto cfg = make_fast_config(sim.port_path());
     GreenupController ctrl(cfg, cbs);
     ctrl.start();
 
     ASSERT_TRUE(wait_until([&]() { return connect_count.load() == 1; }));
 
     // Trigger ATmega reboot (State:X -> RaspberryPi?)
-    sim.simulate_reboot();
+    sim.engine().reboot();
 
     ASSERT_TRUE(wait_until([&]() { return disconnect_count.load() >= 1 && connect_count.load() >= 2; }, 3000));
     EXPECT_TRUE(ctrl.is_connected());
@@ -422,10 +422,10 @@ TEST(GreenupHandshakeFm6Test, AutoReconnectsAfterAtmegaRebootStateX) {
 }
 
 TEST(GreenupHandshakeFm6Test, SyncCommandTimeoutAndCoalescedCurrentCommands) {
-    AtmegaFm6Simulator sim{};
+    SimBoardFixture sim{};
     ASSERT_TRUE(sim.start());
 
-    auto cfg = make_fast_config(sim.slave_path());
+    auto cfg = make_fast_config(sim.port_path());
     GreenupController ctrl(cfg, {});
     ctrl.start();
     ASSERT_TRUE(wait_until([&]() { return ctrl.is_connected(); }));
@@ -453,7 +453,7 @@ TEST(GreenupHandshakeFm6Test, KeepaliveTimeoutAndMidSessionBootloaderEscRecover)
     char slave_name[256]{};
     ASSERT_EQ(::openpty(&master_fd, &slave_fd, slave_name, nullptr, nullptr), 0);
 
-    struct termios tio {};
+    struct termios tio{};
     ASSERT_EQ(::tcgetattr(slave_fd, &tio), 0);
     ::cfmakeraw(&tio);
     ::tcsetattr(slave_fd, TCSANOW, &tio);

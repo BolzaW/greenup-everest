@@ -572,6 +572,9 @@ bool GreenupController::probe_and_handshake_port(const std::string& port, Charge
 void GreenupController::run_connected_loop() {
     auto last_rx = std::chrono::steady_clock::now();
     auto last_ping = std::chrono::steady_clock::now();
+    constexpr int kCpPollIntervalMs = 500;
+    auto last_cp_poll = std::chrono::steady_clock::now() - std::chrono::milliseconds(kCpPollIntervalMs);
+    ChargerState current_state = identity().initial_state;
     int missed_pongs = 0;
 
     std::optional<QueuedCommand> active_sync;
@@ -639,6 +642,19 @@ void GreenupController::run_connected_loop() {
             last_ping = now;
         }
 
+        // 3b. Read-only CP? polling while in DOM 2P+T states (F/G/H) so T2S plug-in is
+        // detected under FM:6 (RFIDE=1) where the ATmega does not refresh EVPlugged.
+        const bool in_dom_state =
+            (current_state == ChargerState::F || current_state == ChargerState::G || current_state == ChargerState::H);
+        if (in_dom_state && !active_sync.has_value() &&
+            std::chrono::duration_cast<std::chrono::milliseconds>(now - last_cp_poll).count() >= kCpPollIntervalMs) {
+            log(LogLevel::Verbose, "TX -> CP?");
+            if (!transport_.write_line(cmd::kCpQuery)) {
+                return;
+            }
+            last_cp_poll = now;
+        }
+
         // 4. Poll RX with a short slice (25 ms) so TX commands remain responsive
         std::string line;
         const ReadStatus st = transport_.read_line(line, 25);
@@ -665,10 +681,21 @@ void GreenupController::run_connected_loop() {
         missed_pongs = 0;
 
         const ParsedFrame frame = parse_frame(line);
-        if (is_high_frequency_telemetry(frame.type)) {
+        if (is_high_frequency_telemetry(frame.type) || frame.type == FrameType::ControlPilotVoltage) {
             log(LogLevel::Debug, "RX <- " + frame.raw_line);
         } else {
             log(LogLevel::Info, "RX <- " + frame.raw_line);
+        }
+
+        if (frame.type == FrameType::State) {
+            const bool was_dom = (current_state == ChargerState::F || current_state == ChargerState::G ||
+                                  current_state == ChargerState::H);
+            current_state = frame.state;
+            const bool is_dom = (current_state == ChargerState::F || current_state == ChargerState::G ||
+                                 current_state == ChargerState::H);
+            if (!was_dom && is_dom) {
+                last_cp_poll = std::chrono::steady_clock::now() - std::chrono::milliseconds(kCpPollIntervalMs);
+            }
         }
 
         if (frame.type == FrameType::CurrentPhase) {

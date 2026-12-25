@@ -88,6 +88,9 @@ OcppStatusKind parse_ocpp_status(std::string_view value) {
     if (value == "Available") {
         return OcppStatusKind::Available;
     }
+    if (value == "Preparing") {
+        return OcppStatusKind::Preparing;
+    }
     if (value == "Preparing-T2S") {
         return OcppStatusKind::PreparingT2S;
     }

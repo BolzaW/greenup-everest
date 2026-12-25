@@ -37,6 +37,18 @@ bool is_dom_active_charge(ChargerState st) {
     return st == ChargerState::G || st == ChargerState::H;
 }
 
+bool is_cc_immediate_recompute_state(ChargerState st) {
+    return st == ChargerState::C || st == ChargerState::D || st == ChargerState::E || st == ChargerState::I;
+}
+
+/// Parses the two characters preceding CR (single-digit inputs yield 0 on stock firmware).
+int parse_last_two_digits(const std::string& arg) {
+    if (arg.size() < 2) {
+        return 0;
+    }
+    return std::atoi(arg.substr(arg.size() - 2, 2).c_str());
+}
+
 } // namespace
 
 Fm6BoardEngine::Fm6BoardEngine(BoardConfig config) :
@@ -52,6 +64,10 @@ Fm6BoardEngine::Fm6BoardEngine(BoardConfig config) :
     t2c_enabled_(config_.t2c_enabled),
     dom_enabled_(config_.dom_enabled),
     ccs_(std::clamp(config_.ccs, 16, 32)),
+    cp_voltage_(config_.initial_cp_voltage),
+    pp_ampacity_(config_.initial_pp_ampacity),
+    dom_present_(config_.initial_dom_present),
+    error_code_(config_.initial_error_code),
     car_limit_a_(config_.car_limit_a) {
     topo_ = decode_product_reference(config_.reference);
     const auto now = std::chrono::steady_clock::now();
@@ -70,6 +86,7 @@ void Fm6BoardEngine::reset_ram_from_eeprom_locked(bool emit_prompt) {
     // Catalog reference defaults matching Legrand Green'up Premium models
     fm_ = (fm_eeprom_ == 0xFF || fm_eeprom_ < 1 || fm_eeprom_ > 6) ? 1 : fm_eeprom_;
     ocpp_mode_ = (fm_ == 6);
+    supervisor_mode_ = (fm_ == 5 || fm_ == 6);
     if (ocpp_mode_) {
         rfid_enabled_ = true;
         rfid_usage_mode_ = true;
@@ -95,6 +112,7 @@ void Fm6BoardEngine::reset_ram_from_eeprom_locked(bool emit_prompt) {
     reset_badge_locked();
 
     ccco_ = ccs_;
+    cp_direct_request_ = false;
     recompute_cc_locked(/*emit_cc=*/false);
 
     state_ = ChargerState::A;
@@ -105,7 +123,11 @@ void Fm6BoardEngine::reset_ram_from_eeprom_locked(bool emit_prompt) {
     dom_session_active_ = false;
     t2s_switch_pending_ = true;
     cph_logged_ = false;
-    error_code_ = 0;
+    cph_sec_count_ = 0;
+    if (emit_prompt) {
+        error_code_ = 0;
+    }
+    update_ev_plugged_locked();
     ramp_purpose_ = RampPurpose::None;
     last_ocpp_status_.clear();
 
@@ -119,6 +141,16 @@ void Fm6BoardEngine::reset_badge_locked() {
     badge_anim_ = false;
     badge_pending_ = false;
     badge_accepted_ = false;
+    waiting_for_badge_t2s_ = false;
+    waiting_for_badge_dom_ = false;
+}
+
+void Fm6BoardEngine::update_ev_plugged_locked() {
+    const bool plugged = (cp_voltage_ == 9 || cp_voltage_ == 6 || cp_voltage_ == 3);
+    if (!ev_plugged_) {
+        cp_direct_request_ = (cp_voltage_ == 6);
+    }
+    ev_plugged_ = plugged;
 }
 
 void Fm6BoardEngine::emit_line_locked(const std::string& line) {
@@ -192,15 +224,31 @@ void Fm6BoardEngine::process_command(const std::string& cmd_line) {
 
     const auto now = std::chrono::steady_clock::now();
 
+    // Before supervisor mode is active, only RaspberryPiModeOK and RaspberryPiMode? are accepted.
+    if (!supervisor_mode_) {
+        if (cmd_line == "RaspberryPiModeOK") {
+            supervisor_mode_ = true;
+            const int dip1 = (ccs_ == 25 || ccs_ == 16) ? 1 : 0;
+            const int dip2 = (ccs_ == 20 || ccs_ == 16) ? 1 : 0;
+            emit_line_locked("DIP1:" + std::to_string(dip1));
+            emit_line_locked("DIP2:" + std::to_string(dip2));
+            emit_line_locked("DIP3:1");
+            emit_line_locked("DIP4:1");
+            emit_line_locked("Initialized:" + std::to_string(initialized_));
+            initialized_ = 0;
+        } else if (cmd_line == "RaspberryPiMode?") {
+            emit_line_locked("RaspberryPiMode:0");
+        }
+        return;
+    }
+
     if (cmd_line.find('?') != std::string::npos) {
         handle_query_locked(cmd_line);
         return;
     }
 
     if (cmd_line == "RaspberryPiModeOK") {
-        // `supervisor_commands.cpp:564-575`: Side + DIP1..4
         emit_line_locked("Side:" + std::to_string(config_.side));
-        // DIP1/DIP2 encoding from `dip_switches.cpp:51-60`: 32->0,0 ; 25->1,0 ; 20->0,1 ; 16->1,1
         const int dip1 = (ccs_ == 25 || ccs_ == 16) ? 1 : 0;
         const int dip2 = (ccs_ == 20 || ccs_ == 16) ? 1 : 0;
         emit_line_locked("DIP1:" + std::to_string(dip1));
@@ -256,32 +304,33 @@ void Fm6BoardEngine::process_command(const std::string& cmd_line) {
     }
 
     if (cmd_line.rfind("CC:", 0) == 0) {
-        // Firmware `supervisor_commands.cpp:609-623` reads 2 chars before '\r'
-        const std::string arg = cmd_line.substr(3);
-        int parsed = 0;
-        if (arg.size() >= 2) {
-            parsed = std::atoi(arg.substr(arg.size() - 2, 2).c_str());
+        ccco_ = parse_last_two_digits(cmd_line.substr(3));
+        if (is_cc_immediate_recompute_state(state_)) {
+            recompute_cc_locked(/*emit_cc=*/true);
         } else {
-            // Single digit `<10` without zero-pad reads ":X" -> 0 in stock FW!
-            parsed = 0;
+            emit_line_locked("CC:" + format_two_digits(ccco_));
         }
-        ccco_ = parsed;
-        recompute_cc_locked(/*emit_cc=*/true);
         return;
     }
 
     if (cmd_line.rfind("CCS:", 0) == 0) {
-        ccs_ = std::clamp(std::atoi(cmd_line.c_str() + 4), 16, 32);
+        const int parsed = parse_last_two_digits(cmd_line.substr(4));
+        ccs_ = std::clamp(parsed, 0, 32);
         emit_line_locked("CCS:" + format_two_digits(ccs_));
-        recompute_cc_locked(/*emit_cc=*/false);
+        if (is_cc_immediate_recompute_state(state_)) {
+            recompute_cc_locked(/*emit_cc=*/true);
+        }
         return;
     }
 
     if (cmd_line.rfind("CCEl:", 0) == 0) {
-        ccel_ = std::clamp(std::atoi(cmd_line.c_str() + 5), 8, 32);
+        const int parsed = parse_last_two_digits(cmd_line.substr(5));
+        ccel_ = std::clamp(parsed, 0, 32);
         ++eeprom_writes_;
         emit_line_locked("CCEl:" + format_two_digits(ccel_));
-        recompute_cc_locked(/*emit_cc=*/false);
+        if (is_cc_immediate_recompute_state(state_)) {
+            recompute_cc_locked(/*emit_cc=*/true);
+        }
         return;
     }
 
@@ -416,18 +465,20 @@ void Fm6BoardEngine::process_command(const std::string& cmd_line) {
         rfida_ = v;
         if (state_ == ChargerState::A) {
             emit_line_locked("RFIDA:" + std::to_string(rfida_));
-            if (v == 0) {
+            if (v == 0 || v == 2 || v == 3) {
+                const bool had_badge = badge_read_;
+                if (v == 2 || v == 3) {
+                    rfid_inhibit_unlock_ = false;
+                }
                 reset_badge_locked();
                 rfida_ = 2;
-                emit_line_locked("RFIDAF:2");
-            } else if (v == 2 || v == 3) {
-                rfid_inhibit_unlock_ = false;
-                reset_badge_locked();
-                rfida_ = 2;
-                emit_line_locked("RFIDAF:2");
+                if (had_badge) {
+                    emit_line_locked("RFIDAF:2");
+                }
             } else if (v == 1) {
                 badge_time_ = now;
                 badge_pending_ = true;
+                emit_ocpp_status_if_changed_locked();
                 step_fsm_locked(now);
             }
         } else if (v == 4) {
@@ -470,6 +521,9 @@ void Fm6BoardEngine::process_command(const std::string& cmd_line) {
         if (state_ == ChargerState::B || state_ == ChargerState::C || state_ == ChargerState::D ||
             state_ == ChargerState::E || state_ == ChargerState::I || state_ == ChargerState::J ||
             state_ == ChargerState::K) {
+            if (t2s_session_active_) {
+                emit_session_summary_locked(/*is_domestic=*/false, now);
+            }
             if (fault_flags_.lock_jam) {
                 trigger_fault_locked(ChargerState::R, 2);
                 return;
@@ -534,9 +588,14 @@ void Fm6BoardEngine::handle_query_locked(const std::string& q) {
     } else if (q == "CCCa?") {
         emit_line_locked("CCCa:" + format_two_digits(pp_ampacity_));
     } else if (q == "CC?") {
-        emit_line_locked("CC:" + format_two_digits(cc_));
+        emit_line_locked("CC:" + format_two_digits(cc_ == 0 ? ccs_ : cc_));
     } else if (q == "CCCo?") {
         emit_line_locked("CCCo:" + std::to_string(ccco_));
+    } else if (q == "KitCom?") {
+        emit_line_locked(supervisor_mode_ ? "KitCom:1" : "KitCom:0");
+    } else if (q == "Initialized?") {
+        emit_line_locked("Initialized:" + std::to_string(initialized_));
+        initialized_ = 0;
     } else if (q == "CAU?") {
         if (dom_charge_auth_ != t2s_charge_auth_) {
             dom_charge_auth_ = false;
@@ -598,10 +657,12 @@ void Fm6BoardEngine::handle_query_locked(const std::string& q) {
 }
 
 void Fm6BoardEngine::recompute_cc_locked(bool emit_cc) {
-    // Matches `current_setpoint.cpp:50-108` (`CC` is unclamped min; only hardware PWM has 30/55 floor)
     int cur = ccs_;
     if (pp_ampacity_ > 0) {
         cur = std::min(cur, pp_ampacity_);
+    }
+    if (cp_direct_request_ && cur > 16) {
+        cur = 16;
     }
     cc_ = std::min(cur, std::min(ccel_, ccco_));
 
@@ -627,12 +688,13 @@ void Fm6BoardEngine::emit_ocpp_status_if_changed_locked(bool force) {
     if (state_ != ChargerState::A || !rfid_enabled_ || !rfid_usage_mode_ || !ocpp_mode_) {
         return;
     }
-    const bool t2s_plugged = (cp_voltage_ == 9 || cp_voltage_ == 6 || cp_voltage_ == 3);
     std::string target = "Available";
-    if (t2s_plugged && t2c_enabled_) {
+    if (ev_plugged_ && t2c_enabled_) {
         target = "Preparing-T2S";
     } else if (dom_present_ && dom_enabled_) {
         target = "Preparing-DOM";
+    } else if (!ev_plugged_ && !dom_present_ && rfida_ == 1 && badge_read_) {
+        target = "Preparing";
     }
     if (force || target != last_ocpp_status_) {
         last_ocpp_status_ = target;
@@ -654,7 +716,6 @@ void Fm6BoardEngine::trigger_fault_locked(ChargerState fault_state, int code) {
 }
 
 void Fm6BoardEngine::close_t2s_finish_locked(std::chrono::steady_clock::time_point now) {
-    // Matches `charge_stop.cpp:222-297`
     if (rfid_enabled_ && rfida_ == 1) {
         return;
     }
@@ -662,6 +723,11 @@ void Fm6BoardEngine::close_t2s_finish_locked(std::chrono::steady_clock::time_poi
     state_ = ChargerState::M;
     if (t2s_session_active_) {
         emit_session_summary_locked(/*is_domestic=*/false, now);
+    }
+    if (rfid_inhibit_unlock_) {
+        state_ = ChargerState::K;
+        emit_line_locked("State:K");
+        return;
     }
     if (fault_flags_.lock_jam) {
         trigger_fault_locked(ChargerState::R, 2);
@@ -686,7 +752,6 @@ void Fm6BoardEngine::close_t2s_during_charge_locked(std::chrono::steady_clock::t
 }
 
 void Fm6BoardEngine::close_dom_contactor_locked(std::chrono::steady_clock::time_point now) {
-    // Matches `charge_stop.cpp:138-187`
     if (dom_enabled_ && (!rfid_enabled_ || rfida_ == 1)) {
         return;
     }
@@ -696,7 +761,12 @@ void Fm6BoardEngine::close_dom_contactor_locked(std::chrono::steady_clock::time_
     }
     dom_session_active_ = false;
     if (rfid_enabled_ && rfida_ != 1) {
-        enter_state_a_locked(now);
+        if (rfid_inhibit_unlock_) {
+            state_ = ChargerState::O;
+            emit_line_locked("State:O");
+        } else {
+            enter_state_a_locked(now);
+        }
     } else {
         state_ = ChargerState::P;
         emit_line_locked("State:P");
@@ -728,6 +798,11 @@ void Fm6BoardEngine::complete_state_w_locked(std::chrono::steady_clock::time_poi
         if (t2s_session_active_) {
             emit_session_summary_locked(/*is_domestic=*/false, now);
         }
+        if (purpose == RampPurpose::StopToFinish && rfid_inhibit_unlock_) {
+            state_ = ChargerState::K;
+            emit_line_locked("State:K");
+            return;
+        }
         if (fault_flags_.lock_jam) {
             trigger_fault_locked(ChargerState::R, 2);
             return;
@@ -758,27 +833,33 @@ void Fm6BoardEngine::step_fsm_locked(std::chrono::steady_clock::time_point now) 
 
         switch (state_) {
         case ChargerState::A: {
+            update_ev_plugged_locked();
             if (rfid_enabled_ && badge_pending_ && rfid_usage_mode_) {
                 const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - badge_time_).count();
                 if (elapsed >= ocppcto_ms_) {
+                    const bool had_wait = waiting_for_badge_t2s_ || waiting_for_badge_dom_;
                     reset_badge_locked();
                     rfida_ = 2;
+                    if (had_wait) {
+                        emit_line_locked("State:A");
+                    }
                     emit_line_locked("RFIDAF:2");
                 }
             }
 
-            if (t2s_plugged && (!rfid_enabled_ || (rfid_usage_mode_ && rfida_ == 1)) && t2c_enabled_) {
-                if (rfid_enabled_ && rfid_usage_mode_ && rfida_ == 1) {
-                    if (!badge_accepted_) {
-                        // Waiting for `RFIDId:<uid>` in State:A/WAIT_FOR_BADGE
-                        emit_ocpp_status_if_changed_locked();
-                        break;
+            if (ev_plugged_ && (!rfid_enabled_ || (rfid_usage_mode_ && rfida_ == 1)) && t2c_enabled_) {
+                if (rfid_enabled_ && rfid_usage_mode_ && rfida_ == 1 && !badge_accepted_) {
+                    if (!waiting_for_badge_t2s_) {
+                        waiting_for_badge_t2s_ = true;
+                        emit_line_locked("State:B");
                     }
+                    break;
                 }
                 if (fault_flags_.lock_jam) {
                     trigger_fault_locked(ChargerState::R, 1);
                     break;
                 }
+                waiting_for_badge_t2s_ = false;
                 cable_locked_ = true;
                 t2s_session_active_ = true;
                 recompute_cc_locked(/*emit_cc=*/false);
@@ -791,9 +872,13 @@ void Fm6BoardEngine::step_fsm_locked(std::chrono::steady_clock::time_point now) 
                 emit_line_locked("State:B");
             } else if (dom_present_ && (!rfid_enabled_ || (rfid_usage_mode_ && rfida_ == 1)) && dom_enabled_) {
                 if (rfid_enabled_ && rfid_usage_mode_ && rfida_ == 1 && !badge_accepted_) {
-                    emit_ocpp_status_if_changed_locked();
+                    if (!waiting_for_badge_dom_) {
+                        waiting_for_badge_dom_ = true;
+                        emit_line_locked("State:F");
+                    }
                     break;
                 }
+                waiting_for_badge_dom_ = false;
                 dom_session_active_ = true;
                 emit_line_locked("SBF:1");
                 emit_line_locked("Start");
@@ -801,6 +886,8 @@ void Fm6BoardEngine::step_fsm_locked(std::chrono::steady_clock::time_point now) 
                 last_ocpp_status_.clear();
                 emit_line_locked("State:F");
             } else {
+                waiting_for_badge_t2s_ = false;
+                waiting_for_badge_dom_ = false;
                 emit_ocpp_status_if_changed_locked();
             }
             break;
@@ -868,6 +955,7 @@ void Fm6BoardEngine::step_fsm_locked(std::chrono::steady_clock::time_point now) 
                 }
                 t2s_contactor_closed_ = true;
                 cph_logged_ = false;
+                cph_sec_count_ = 0;
                 session_start_ts_ = now;
                 session_last_power_w_ = 0.0;
                 state_ = ChargerState::E;
@@ -921,15 +1009,23 @@ void Fm6BoardEngine::step_fsm_locked(std::chrono::steady_clock::time_point now) 
         case ChargerState::F: {
             if (dom_enabled_ && (!rfid_enabled_ || rfida_ != 1)) {
                 close_dom_contactor_locked(now);
-                break;
+                if (state_ != ChargerState::F) {
+                    break;
+                }
             }
             if (!dom_present_) {
+                if (dom_session_active_) {
+                    emit_session_summary_locked(/*is_domestic=*/true, now);
+                }
                 dom_session_active_ = false;
                 enter_state_a_locked(now);
                 break;
             }
-            // Hardware preemption: T2S > DOM (`state_f_handler.cpp:324-340`)
-            if (t2s_plugged && t2s_switch_pending_ && t2c_enabled_) {
+            if (!rfid_enabled_) {
+                update_ev_plugged_locked();
+            }
+            // Hardware preemption: T2S > DOM only uses EVPlugged (refreshed only when RFIDE == 0)
+            if (ev_plugged_ && t2s_switch_pending_ && t2c_enabled_) {
                 if (!rfid_enabled_ || (rfid_usage_mode_ && rfida_ == 1 && badge_accepted_)) {
                     if (fault_flags_.lock_jam) {
                         trigger_fault_locked(ChargerState::R, 1);
@@ -949,6 +1045,7 @@ void Fm6BoardEngine::step_fsm_locked(std::chrono::steady_clock::time_point now) 
                 }
                 dom_contactor_closed_ = true;
                 cph_logged_ = false;
+                cph_sec_count_ = 0;
                 session_start_ts_ = now;
                 session_last_power_w_ = 0.0;
                 state_ = ChargerState::H;
@@ -961,7 +1058,9 @@ void Fm6BoardEngine::step_fsm_locked(std::chrono::steady_clock::time_point now) 
         case ChargerState::H: {
             if (dom_enabled_ && (!rfid_enabled_ || rfida_ != 1)) {
                 close_dom_contactor_locked(now);
-                break;
+                if (state_ != ChargerState::G && state_ != ChargerState::H) {
+                    break;
+                }
             }
             if (!t2s_charge_auth_ || !dom_charge_auth_) {
                 dom_contactor_closed_ = false;
@@ -972,12 +1071,18 @@ void Fm6BoardEngine::step_fsm_locked(std::chrono::steady_clock::time_point now) 
             }
             if (!dom_present_) {
                 dom_contactor_closed_ = false;
+                if (dom_session_active_) {
+                    emit_session_summary_locked(/*is_domestic=*/true, now);
+                }
                 dom_session_active_ = false;
                 enter_state_a_locked(now);
                 break;
             }
-            // Hardware preemption: T2S > DOM (`charge_states.cpp:717-738`)
-            if (t2s_plugged && t2s_switch_pending_ && t2c_enabled_) {
+            if (!rfid_enabled_) {
+                update_ev_plugged_locked();
+            }
+            // Hardware preemption: T2S > DOM only uses EVPlugged (refreshed only when RFIDE == 0)
+            if (ev_plugged_ && t2s_switch_pending_ && t2c_enabled_) {
                 if (!rfid_enabled_ || (rfid_usage_mode_ && rfida_ == 1 && badge_accepted_)) {
                     dom_contactor_closed_ = false;
                     if (fault_flags_.lock_jam) {
@@ -1042,6 +1147,13 @@ void Fm6BoardEngine::step_fsm_locked(std::chrono::steady_clock::time_point now) 
             break;
         }
 
+        case ChargerState::K: {
+            if (!rfid_inhibit_unlock_) {
+                close_t2s_finish_locked(now);
+            }
+            break;
+        }
+
         case ChargerState::L: {
             if (fault_flags_.lock_jam) {
                 trigger_fault_locked(ChargerState::R, 2);
@@ -1077,10 +1189,30 @@ void Fm6BoardEngine::step_fsm_locked(std::chrono::steady_clock::time_point now) 
             break;
         }
 
+        case ChargerState::O: {
+            if (!dom_present_ || !rfid_inhibit_unlock_) {
+                enter_state_a_locked(now);
+            }
+            break;
+        }
+
         case ChargerState::P: {
+            update_ev_plugged_locked();
             if (!dom_present_) {
                 dom_session_active_ = false;
                 enter_state_a_locked(now);
+            }
+            break;
+        }
+
+        case ChargerState::R: {
+            if (error_code_ == 9) {
+                update_ev_plugged_locked();
+                if (!ev_plugged_) {
+                    error_code_ = 0;
+                    emit_line_locked("E:0000");
+                    enter_state_a_locked(now);
+                }
             }
             break;
         }
@@ -1108,6 +1240,7 @@ void Fm6BoardEngine::update_currents_and_energy_locked(double dt_s) {
         cci_[1] = topo_.three_phase ? i_draw : 0.0;
         cci_[2] = topo_.three_phase ? i_draw : 0.0;
         const double p_w = config_.nominal_voltage_v * (cci_[0] + cci_[1] + cci_[2]);
+        session_last_power_w_ = p_w;
         energy_wh_ += p_w * (dt_s / 3600.0);
     } else if (is_dom_active_charge(state_)) {
         const double i_draw = std::min(16.0, car_limit_a_);
@@ -1150,6 +1283,11 @@ void Fm6BoardEngine::emit_telemetry_locked() {
             emit_line_locked(std::string("CPh:") +
                              (topo_.three_phase && is_t2s_active_charge(state_) ? "Tri" : "Mono"));
             cph_logged_ = true;
+            cph_sec_count_ = 0;
+        }
+        if (++cph_sec_count_ >= 60) {
+            cph_logged_ = false;
+            cph_sec_count_ = 0;
         }
         if (topo_.three_phase) {
             emit_line_locked("CCI:" + format_float2(cci_[0]) + ";" + format_float2(cci_[1]) + ";" +
@@ -1284,6 +1422,12 @@ void Fm6BoardEngine::set_car_limit_a(double amps) {
 void Fm6BoardEngine::press_stop_button() {
     std::lock_guard<std::mutex> lock(mutex_);
     const auto now = std::chrono::steady_clock::now();
+    if (rfid_enabled_) {
+        if (ocpp_mode_) {
+            emit_line_locked("OCPP count: 15000");
+        }
+        return;
+    }
     if (state_ == ChargerState::C || state_ == ChargerState::D || state_ == ChargerState::E ||
         state_ == ChargerState::I || state_ == ChargerState::J) {
         emit_line_locked("SBF:0");
@@ -1318,7 +1462,7 @@ void Fm6BoardEngine::inject_fault(int code, std::optional<ChargerState> target_s
         st = ChargerState::T;
         cp_voltage_ = 0;
     } else if (code == 12) {
-        st = ChargerState::U;
+        st = ChargerState::V;
     }
     trigger_fault_locked(st, code);
 }

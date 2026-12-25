@@ -45,7 +45,6 @@ if(NOT GTest_FOUND)
 endif()
 
 add_executable(greenup_driver_tests
-    AtmegaFm6Simulator.cpp
     test_protocol.cpp
     test_transport_pty.cpp
     test_handshake_fm6.cpp

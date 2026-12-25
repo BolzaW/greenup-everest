@@ -31,7 +31,7 @@ std::string send_unix_json_line(const std::string& socket_path, const std::strin
     if (fd < 0) {
         return {};
     }
-    struct sockaddr_un addr {};
+    struct sockaddr_un addr{};
     addr.sun_family = AF_UNIX;
     std::snprintf(addr.sun_path, sizeof(addr.sun_path), "%s", socket_path.c_str());
     if (::connect(fd, reinterpret_cast<struct sockaddr*>(&addr), sizeof(addr)) != 0) {
@@ -50,7 +50,7 @@ std::string send_unix_json_line(const std::string& socket_path, const std::strin
     }
 
     std::string reply;
-    struct pollfd pfd {};
+    struct pollfd pfd{};
     pfd.fd = fd;
     pfd.events = POLLIN;
     while (::poll(&pfd, 1, 2000) > 0) {
@@ -103,6 +103,18 @@ TEST(Fm6SimulatorEngineTest, Fm6ProvisioningResetAndDlmRulesMatchFirmware) {
     std::vector<std::string> tx;
     engine.set_callbacks([&](const std::string& line) { tx.push_back(line); }, nullptr);
 
+    engine.process_command("RaspberryPiMode?");
+    EXPECT_TRUE(has_line(tx, "RaspberryPiMode:0"));
+    tx.clear();
+    engine.process_command("FM?");
+    EXPECT_TRUE(tx.empty()); // Commands before handshake are ignored
+
+    engine.process_command("RaspberryPiModeOK");
+    EXPECT_FALSE(has_line(tx, "Side:49"));
+    EXPECT_TRUE(has_line(tx, "DIP1:1"));
+    EXPECT_TRUE(has_line(tx, "DIP2:0"));
+    EXPECT_TRUE(has_line(tx, "Initialized:0"));
+    tx.clear();
     engine.process_command("RaspberryPiModeOK");
     EXPECT_TRUE(has_line(tx, "Side:49"));
     EXPECT_TRUE(has_line(tx, "DIP1:1"));
@@ -149,10 +161,23 @@ TEST(Fm6SimulatorEngineTest, CurrentSetpointTwoDigitFormattingAndFloors) {
     EXPECT_EQ(engine.snapshot().ccco, 8);
     EXPECT_TRUE(has_line(tx, "CC:08"));
 
-    // Non-zero-padded CC:8 parses substring ":8" -> 0 in stock firmware (`supervisor_commands.cpp:610`)
+    // Non-zero-padded CC:8 / CCS:8 / CCEl:8 parse substring ":8" -> 0 on stock firmware
     tx.clear();
     engine.process_command("CC:8");
     EXPECT_EQ(engine.snapshot().ccco, 0);
+    engine.process_command("CCS:8");
+    EXPECT_EQ(engine.snapshot().ccs, 0);
+    engine.process_command("CCEl:8");
+    EXPECT_EQ(engine.snapshot().ccel, 0);
+    engine.process_command("CCS:32");
+    engine.process_command("CCEl:32");
+    engine.process_command("CC:16");
+    // Outside charging states, CC:xx echoes CCCo without recalculating CC from cable limit
+    engine.plug_t2s(13);
+    tx.clear();
+    engine.process_command("CC:20");
+    EXPECT_TRUE(has_line(tx, "CC:20"));
+    EXPECT_EQ(engine.snapshot().ccco, 20);
 
     // Three-phase 058048 supports CC:06 in register while PWM clamps to 13.2 A floor
     greenup::sim::BoardConfig cfg3p;
@@ -165,7 +190,8 @@ TEST(Fm6SimulatorEngineTest, CurrentSetpointTwoDigitFormattingAndFloors) {
     engine3p.process_command("CC:06");
     EXPECT_EQ(engine3p.snapshot().ccco, 6);
     EXPECT_TRUE(engine3p.snapshot().three_phase);
-    EXPECT_EQ(engine3p.snapshot().cc, 6);
+    // Outside charging states (C/D/E/I), CC is not recomputed from CCCo
+    EXPECT_EQ(engine3p.snapshot().cc, 32);
     // Single-phase CC:00 sets ccco=0 cleanly
     engine.process_command("CC:00");
     EXPECT_EQ(engine.snapshot().ccco, 0);
@@ -228,6 +254,13 @@ TEST(Fm6SimulatorEngineTest, AntiSequestrationT2sLifecyclePauseAndPreemption) {
     EXPECT_TRUE(has_prefix(tx, "Ener:"));
     EXPECT_TRUE(has_prefix(tx, "MP:"));
 
+    // Under FM:6 (RFIDE=1), front-panel Stop button emits OCPP count and does NOT stop charge
+    tx.clear();
+    engine.press_stop_button();
+    EXPECT_TRUE(has_prefix(tx, "OCPP count:"));
+    EXPECT_FALSE(has_line(tx, "SBF:0"));
+    EXPECT_EQ(engine.snapshot().state, greenup::ChargerState::E);
+
     // 5. EV suspends (CP=9V) -> State:I + OCPPPS? reports SuspendedEV
     tx.clear();
     engine.ev_suspend_charge();
@@ -238,19 +271,28 @@ TEST(Fm6SimulatorEngineTest, AntiSequestrationT2sLifecyclePauseAndPreemption) {
     engine.process_command("OCPPPS?");
     EXPECT_TRUE(has_line(tx, "OCPPStatus:SuspendedEV"));
 
-    // 6. Transaction stop via CAUNOK + RFIDA:3 -> unlocks back to State:A
+    // 6. Transaction stop via CAUNOK + RFIDA:3 -> emits WT: then unlocks back to State:A
     tx.clear();
     engine.process_command("CAUNOK");
     engine.process_command("RFIDA:3");
     snap = engine.snapshot();
     EXPECT_EQ(snap.state, greenup::ChargerState::A);
     EXPECT_FALSE(snap.cable_locked);
+    EXPECT_TRUE(has_prefix(tx, "WT:"));
     EXPECT_TRUE(has_line(tx, "State:A"));
 
-    // 7. Unplug returns Available
+    // 7. Unplug returns Available; badge accepted before plug-in emits OCPPStatus:Preparing
     tx.clear();
     engine.unplug_t2s();
     EXPECT_TRUE(has_line(tx, "OCPPStatus:Available"));
+    tx.clear();
+    engine.process_command("RFIDA:2");
+    EXPECT_FALSE(has_line(tx, "RFIDAF:2")); // No badge read -> silent
+    engine.process_command("RFIDIdLP:CAFEBABE");
+    engine.process_command("RFIDA:1");
+    EXPECT_TRUE(has_line(tx, "OCPPStatus:Preparing"));
+    engine.process_command("RFIDA:3");
+    EXPECT_TRUE(has_line(tx, "RFIDAF:2"));
 }
 
 TEST(Fm6SimulatorEngineTest, DomesticChargeAndT2sPreemptionAndFaults) {
@@ -280,14 +322,22 @@ TEST(Fm6SimulatorEngineTest, DomesticChargeAndT2sPreemptionAndFaults) {
     EXPECT_EQ(snap.state, greenup::ChargerState::H);
     EXPECT_TRUE(snap.dom_contactor_closed);
 
-    // T2S cable plugged during DOM charge preempts DOM in hardware (`charge_states.cpp:717-738`)
-    // CAUOK already authorized both channels, so B -> C immediately while CP=9V
+    // With RFIDE=1 (FM:6), EVPlugged is NOT refreshed in State:H -> plugging T2S does NOT preempt DOM
+    engine.plug_t2s(32);
+    snap = engine.snapshot();
+    EXPECT_TRUE(snap.dom_contactor_closed);
+    EXPECT_EQ(snap.state, greenup::ChargerState::H);
+
+    // With RFIDE=0, T2S cable plugged during DOM charge preempts DOM in hardware
+    engine.process_command("RFIDENOK");
+    engine.plug_dom();
+    engine.process_command("CAUOK");
     engine.plug_t2s(32);
     snap = engine.snapshot();
     EXPECT_FALSE(snap.dom_contactor_closed);
     EXPECT_EQ(snap.state, greenup::ChargerState::C);
 
-    // Diode fault checked in State:C (`charge_states.cpp:1499`) -> State:R + E:0009
+    // Diode fault checked in State:C -> State:R + E:0009, auto-clears to State:A + E:0000 on unplug
     greenup::sim::FaultInjectionFlags flags;
     flags.diode_fault = true;
     engine.set_fault_flags(flags);
@@ -296,15 +346,39 @@ TEST(Fm6SimulatorEngineTest, DomesticChargeAndT2sPreemptionAndFaults) {
     EXPECT_EQ(snap.state, greenup::ChargerState::R);
     EXPECT_EQ(snap.error_code, 9);
     EXPECT_FALSE(snap.t2s_contactor_closed);
+    EXPECT_FALSE(snap.cable_locked);
 
     flags.diode_fault = false;
     engine.set_fault_flags(flags);
-    engine.clear_fault();
+    engine.unplug_dom();
+    engine.unplug_t2s();
     EXPECT_EQ(engine.snapshot().error_code, 0);
+    EXPECT_EQ(engine.snapshot().state, greenup::ChargerState::A);
 
-    // Contactor weld fault during State:E stop -> State:W -> State:S + E:0007
+    // Re-enable RFIDE=1 for FM:6 checks, then verify RFIDA:4 inhibits unlock (State:K) and E:0012 -> State:V
+    engine.process_command("RFIDEOK");
+    engine.plug_t2s(32);
     engine.process_command("RFIDA:1");
     engine.process_command("RFIDId:REMOTE02");
+    engine.process_command("CAUOK");
+    engine.ev_request_charge();
+    EXPECT_EQ(engine.snapshot().state, greenup::ChargerState::E);
+    engine.process_command("RFIDA:4");
+    engine.process_command("CAUNOK");
+    engine.ev_suspend_charge();
+    EXPECT_EQ(engine.snapshot().state, greenup::ChargerState::K);
+    EXPECT_TRUE(engine.snapshot().cable_locked);
+    engine.process_command("RFIDA:3");
+    EXPECT_EQ(engine.snapshot().state, greenup::ChargerState::A);
+    EXPECT_FALSE(engine.snapshot().cable_locked);
+    engine.inject_fault(12);
+    EXPECT_EQ(engine.snapshot().state, greenup::ChargerState::V);
+    engine.clear_fault();
+
+    // Contactor weld fault during State:E stop -> State:W -> State:S + E:0007
+    engine.plug_t2s(32);
+    engine.process_command("RFIDA:1");
+    engine.process_command("RFIDId:REMOTE03");
     engine.process_command("CAUOK");
     engine.ev_request_charge();
     EXPECT_EQ(engine.snapshot().state, greenup::ChargerState::E);

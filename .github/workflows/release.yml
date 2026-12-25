@@ -1,0 +1,338 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Build & Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: 'Release tag (leave empty to auto-detect from CMakeLists.txt)'
+        required: false
+        default: ''
+      dry_run:
+        description: 'Build and verify release archives without publishing a GitHub Release'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+env:
+  # Pinned everest-core commit for reproducible release bundles (validated in HIL on Debian 13 Trixie arm64).
+  EVEREST_CORE_REF: '727cf617db4c5c8a42138b69b797f714cb5f7f00'
+  EVEREST_INCLUDE_MODULES: 'Auth;EnergyManager;EnergyNode;EvseManager;EvseSecurity;OCPPmulti;PersistentStore;System'
+
+jobs:
+  validate:
+    name: Validate Tag & Version
+    runs-on: ubuntu-24.04
+    outputs:
+      tag_name: ${{ steps.meta.outputs.tag_name }}
+      cmake_version: ${{ steps.meta.outputs.cmake_version }}
+      is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
+    steps:
+      - name: Checkout greenup-everest
+        uses: actions/checkout@v4
+
+      - name: Resolve and verify tag against CMakeLists.txt
+        id: meta
+        run: |
+          set -euo pipefail
+
+          CMAKE_VER="$(awk '
+            /^project\(greenup-everest/ { in_proj = 1 }
+            in_proj && /^[[:space:]]*VERSION[[:space:]]+/ { print $2; exit }
+            in_proj && /\)/ { in_proj = 0 }
+          ' CMakeLists.txt)"
+
+          if [ -z "$CMAKE_VER" ]; then
+            echo "::error::Unable to read VERSION from CMakeLists.txt"
+            exit 1
+          fi
+
+          if [ -n "${{ inputs.tag_name }}" ]; then
+            TAG_NAME="${{ inputs.tag_name }}"
+          elif [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            TAG_NAME="${GITHUB_REF#refs/tags/}"
+          else
+            TAG_NAME="v${CMAKE_VER}"
+          fi
+
+          if [[ "$TAG_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] && [ "$TAG_NAME" != "v${CMAKE_VER}" ]; then
+            echo "::error::Tag '${TAG_NAME}' does not match CMakeLists.txt VERSION '${CMAKE_VER}'"
+            exit 1
+          fi
+
+          IS_PRERELEASE="false"
+          if [[ "$TAG_NAME" == *-* ]]; then
+            IS_PRERELEASE="true"
+          fi
+
+          echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
+          echo "cmake_version=${CMAKE_VER}" >> "$GITHUB_OUTPUT"
+          echo "is_prerelease=${IS_PRERELEASE}" >> "$GITHUB_OUTPUT"
+          echo "Validated release target: ${TAG_NAME} (CMake VERSION=${CMAKE_VER}, prerelease=${IS_PRERELEASE})"
+
+  build:
+    name: Build Bundle (${{ matrix.name }})
+    needs: validate
+    runs-on: ${{ matrix.runner }}
+    container:
+      image: ${{ matrix.container }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Debian 13 Trixie arm64
+            target_id: trixie-arm64
+            runner: ubuntu-24.04-arm
+            container: debian:trixie
+          # Additional targets (e.g. Debian 12 Bookworm arm64) can be added here:
+          # - name: Debian 12 Bookworm arm64
+          #   target_id: bookworm-arm64
+          #   runner: ubuntu-24.04-arm
+          #   container: debian:bookworm
+    steps:
+      - name: Install build and packaging dependencies
+        run: |
+          set -euo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates curl git tar gzip xz-utils zstd binutils file patchelf openssl \
+            build-essential cmake ninja-build pkg-config \
+            python3 python3-dev python3-venv python3-pip python3-yaml \
+            libboost-all-dev libgpiod-dev libssl-dev libsqlite3-dev \
+            libcurl4-openssl-dev libsystemd-dev libcap-dev zlib1g-dev
+          git config --global --add safe.directory '*'
+
+      - name: Checkout greenup-everest
+        uses: actions/checkout@v4
+        with:
+          path: greenup-everest
+
+      - name: Checkout pinned everest-core
+        uses: actions/checkout@v4
+        with:
+          repository: EVerest/everest-core
+          ref: ${{ env.EVEREST_CORE_REF }}
+          path: everest-core
+
+      - name: Cache built everest-core dist
+        id: cache_everest
+        uses: actions/cache@v4
+        with:
+          path: |
+            everest-core/build/dist
+            everest-core/build/venv
+            everest-core/build/_deps/everest-cmake-src
+            everest-core/build/_deps/nlohmann_json_schema_validator-src/src
+            everest-core/build/lib/everest/framework/generated
+          key: everest-core-${{ matrix.target_id }}-${{ env.EVEREST_CORE_REF }}-v1
+
+      - name: Build and install minimal everest-core (if cache miss)
+        if: steps.cache_everest.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          cmake -S everest-core -B everest-core/build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX="$PWD/everest-core/build/dist" \
+            -DBUILD_TESTING=OFF \
+            -DEVEREST_BUILD_DOCS=OFF \
+            -DEVEREST_BUILD_APPLICATIONS=OFF \
+            -DEVEREST_BUILD_MODULE_EEBUS=OFF \
+            -DEVEREST_ENABLE_PY_SUPPORT=OFF \
+            -DEVEREST_ENABLE_JS_SUPPORT=OFF \
+            -DEVEREST_ENABLE_RS_SUPPORT=OFF \
+            -DEVEREST_ENABLE_RUN_SCRIPT_GENERATION=OFF \
+            -DEVEREST_DEPENDENCY_ENABLED_LIBOCPP=ON \
+            -DEVEREST_DEPENDENCY_ENABLED_LIBCURL=ON \
+            -DEVEREST_INCLUDE_MODULES="${EVEREST_INCLUDE_MODULES}"
+          cmake --build everest-core/build -j"$(nproc)"
+          cmake --install everest-core/build
+
+      - name: Build greenup-everest modules
+        run: |
+          set -euo pipefail
+          cmake -S greenup-everest -B greenup-everest/build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DEVEREST_CORE_DIST_DIR="$PWD/everest-core/build/dist" \
+            -DEV_CLI="$PWD/everest-core/build/venv/bin/ev-cli" \
+            -Deverest-cmake_DIR="$PWD/everest-core/build/_deps/everest-cmake-src" \
+            -DBUILD_TESTING=OFF \
+            -DBUILD_SIMULATOR=OFF
+          cmake --build greenup-everest/build -j"$(nproc)"
+
+      - name: Stage relocatable runtime bundle
+        env:
+          TAG_NAME: ${{ needs.validate.outputs.tag_name }}
+          TARGET_ID: ${{ matrix.target_id }}
+        run: |
+          set -euo pipefail
+
+          rm -rf stage
+          cp -a everest-core/build/dist stage
+          cmake --install greenup-everest/build --prefix "$PWD/stage"
+
+          # Drop build/development-only files (headers, static archives, CMake/pkg-config metadata)
+          rm -rf stage/include stage/lib/cmake stage/lib/pkgconfig
+          find stage/lib -maxdepth 1 -type f -name '*.a' -delete
+          find stage/lib -type d -empty -delete
+
+          # Ship ready-to-use Green'up configurations and documentation
+          cp greenup-everest/config/config-greenup-pro-*.yaml \
+            greenup-everest/config/ocpp-16-config.json \
+            stage/etc/everest/
+
+          mkdir -p stage/share/doc/greenup-everest
+          cp greenup-everest/LICENSE \
+            greenup-everest/README.md \
+            greenup-everest/docs/COMPATIBLE_HARDWARE.md \
+            stage/share/doc/greenup-everest/
+
+          # Rewrite RPATH to relocatable $ORIGIN paths and strip debug symbols
+          for f in stage/bin/*; do
+            if [ -f "$f" ] && [ ! -L "$f" ] && file -b "$f" | grep -q '^ELF'; then
+              patchelf --set-rpath '$ORIGIN/../lib' "$f"
+              strip --strip-unneeded "$f" || true
+            fi
+          done
+
+          for f in stage/lib/*.so*; do
+            if [ -f "$f" ] && [ ! -L "$f" ] && file -b "$f" | grep -q '^ELF'; then
+              patchelf --set-rpath '$ORIGIN' "$f"
+              strip --strip-unneeded "$f" || true
+            fi
+          done
+
+          while IFS= read -r -d '' f; do
+            if [ ! -L "$f" ] && file -b "$f" | grep -q '^ELF'; then
+              patchelf --set-rpath '$ORIGIN/../../../lib' "$f"
+              strip --strip-unneeded "$f" || true
+            fi
+          done < <(find stage/libexec/everest/modules -type f -print0)
+
+          # Record build provenance inside the archive
+          OS_PRETTY="$(. /etc/os-release && printf '%s' "${PRETTY_NAME:-unknown}")"
+          GREENUP_SHA="$(git -C greenup-everest rev-parse HEAD)"
+          cat > stage/BUILD_INFO.txt <<EOF
+          greenup-everest tag    : ${TAG_NAME}
+          greenup-everest commit : ${GREENUP_SHA}
+          everest-core commit    : ${EVEREST_CORE_REF}
+          everest-core modules   : ${EVEREST_INCLUDE_MODULES}
+          target                 : ${TARGET_ID}
+          architecture           : $(uname -m)
+          build OS               : ${OS_PRETTY}
+          built at (UTC)         : $(date -u '+%Y-%m-%dT%H:%M:%SZ')
+          EOF
+          cat stage/BUILD_INFO.txt
+
+      - name: Verify staged runtime bundle
+        run: |
+          set -euo pipefail
+          unset LD_LIBRARY_PATH
+
+          # 1. Verify expected binaries exist
+          for bin in \
+            stage/bin/manager \
+            stage/libexec/everest/modules/GreenupPremiumBSP/GreenupPremiumBSP \
+            stage/libexec/everest/modules/GreenupRfidReader/GreenupRfidReader \
+            stage/libexec/everest/modules/Auth/Auth \
+            stage/libexec/everest/modules/EnergyManager/EnergyManager \
+            stage/libexec/everest/modules/EnergyNode/EnergyNode \
+            stage/libexec/everest/modules/EvseManager/EvseManager \
+            stage/libexec/everest/modules/EvseSecurity/EvseSecurity \
+            stage/libexec/everest/modules/OCPPmulti/OCPPmulti \
+            stage/libexec/everest/modules/PersistentStore/PersistentStore \
+            stage/libexec/everest/modules/System/System; do
+            if [ ! -x "$bin" ]; then
+              echo "::error::Missing expected executable: $bin"
+              exit 1
+            fi
+          done
+
+          # 2. Verify all ELF binaries resolve cleanly via $ORIGIN (no missing libs, no CI path leaks)
+          while IFS= read -r -d '' f; do
+            if [ ! -L "$f" ] && file -b "$f" | grep -q '^ELF'; then
+              if ldd "$f" | grep -q 'not found'; then
+                echo "::error::Unresolved shared library in $f:"
+                ldd "$f"
+                exit 1
+              fi
+              if readelf -d "$f" | grep -E 'RPATH|RUNPATH' | grep -q 'everest-core/build/dist'; then
+                echo "::error::Stale CI build RPATH detected in $f:"
+                readelf -d "$f" | grep -E 'RPATH|RUNPATH'
+                exit 1
+              fi
+            fi
+          done < <(find stage/bin stage/lib stage/libexec/everest/modules -type f -print0)
+
+          # 3. Confirm libgpiod (Wiegand-34 RFID) is linked into GreenupRfidReader
+          if ! ldd stage/libexec/everest/modules/GreenupRfidReader/GreenupRfidReader | grep -q 'libgpiod'; then
+            echo "::error::GreenupRfidReader is not linked against libgpiod!"
+            ldd stage/libexec/everest/modules/GreenupRfidReader/GreenupRfidReader
+            exit 1
+          fi
+
+          # 4. Validate all three Green'up EVerest configurations using the staged native arm64 manager
+          for cfg in single metal-1pt dual; do
+            "$PWD/stage/bin/manager" --check \
+              --prefix "$PWD/stage" \
+              --config "$PWD/stage/etc/everest/config-greenup-pro-${cfg}.yaml"
+          done
+
+      - name: Package release archive
+        env:
+          TAG_NAME: ${{ needs.validate.outputs.tag_name }}
+          TARGET_ID: ${{ matrix.target_id }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          ARCHIVE="dist/greenup-everest-${TAG_NAME}-${TARGET_ID}.tar.gz"
+          tar -C stage -czf "$ARCHIVE" .
+          ls -lh "$ARCHIVE"
+
+      - name: Upload bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: bundle-${{ matrix.target_id }}
+          path: dist/greenup-everest-*.tar.gz
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: [validate, build]
+    runs-on: ubuntu-24.04
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: bundle-*
+          path: release_assets
+          merge-multiple: true
+
+      - name: Generate SHA256 checksums
+        run: |
+          set -euo pipefail
+          cd release_assets
+          sha256sum greenup-everest-*.tar.gz > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.validate.outputs.tag_name }}
+          name: Release ${{ needs.validate.outputs.tag_name }}
+          files: release_assets/*
+          generate_release_notes: true
+          draft: false
+          prerelease: ${{ needs.validate.outputs.is_prerelease == 'true' }}
+          body: |
+            ### Prebuilt Bundle
+            - **Target OS**: Raspberry Pi OS 64-bit Lite (**Debian 13 Trixie**, `aarch64` / `arm64`)
+            - **Bundled `everest-core` commit**: `${{ env.EVEREST_CORE_REF }}` (`Auth`, `EnergyManager`, `EnergyNode`, `EvseManager`, `EvseSecurity`, `OCPPmulti`, `PersistentStore`, `System`)
+            - **Deployment guide**: see [How to Deploy](https://github.com/BolzaW/greenup-everest#how-to-deploy) in the README and verify integrity with `sha256sum -c SHA256SUMS.txt`.

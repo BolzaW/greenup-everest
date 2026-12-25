@@ -6,10 +6,15 @@ on:
     - cron: "0 6 * * 1"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   check-upstream-and-e2e:
     name: Upstream everest-core Compatibility & Full E2E
     runs-on: ubuntu-24.04
+    outputs:
+      everest_sha: ${{ steps.ev_sha.outputs.sha }}
     steps:
       - name: Checkout greenup-everest
         uses: actions/checkout@v4
@@ -94,3 +99,67 @@ jobs:
             | awk -F/ '{print $NF}' | sort -V | tail -n1)
           echo "Latest upstream GoogleTest tag: ${LATEST_GTEST}"
           grep -n "googletest/archive\|URL https://github.com/google/googletest" greenup-everest/tests/CMakeLists.txt || true
+
+  propose-everest-bump:
+    name: Propose everest-core Ref Update PR
+    needs: check-upstream-and-e2e
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Checkout greenup-everest
+        uses: actions/checkout@v4
+
+      - name: Check if release.yml pin needs updating
+        id: check_pin
+        env:
+          NEW_SHA: ${{ needs.check-upstream-and-e2e.outputs.everest_sha }}
+        run: |
+          set -euo pipefail
+          OLD_SHA="$(sed -nE "s/^[[:space:]]*EVEREST_CORE_REF:[[:space:]]*'([0-9a-f]+)'.*/\1/p" .github/workflows/release.yml | head -n1)"
+          if [ -z "$OLD_SHA" ]; then
+            echo "::error::Unable to read EVEREST_CORE_REF from .github/workflows/release.yml"
+            exit 1
+          fi
+
+          OLD_SHORT="${OLD_SHA:0:7}"
+          NEW_SHORT="${NEW_SHA:0:7}"
+          echo "old_sha=${OLD_SHA}" >> "$GITHUB_OUTPUT"
+          echo "old_short=${OLD_SHORT}" >> "$GITHUB_OUTPUT"
+          echo "new_sha=${NEW_SHA}" >> "$GITHUB_OUTPUT"
+          echo "new_short=${NEW_SHORT}" >> "$GITHUB_OUTPUT"
+
+          if [ "$OLD_SHA" = "$NEW_SHA" ]; then
+            echo "needs_update=false" >> "$GITHUB_OUTPUT"
+            echo "EVEREST_CORE_REF is already up to date (${NEW_SHORT})."
+          else
+            echo "needs_update=true" >> "$GITHUB_OUTPUT"
+            sed -i -E "s|(EVEREST_CORE_REF:[[:space:]]*')${OLD_SHA}(')|\1${NEW_SHA}\2|" .github/workflows/release.yml
+            echo "Updated EVEREST_CORE_REF: ${OLD_SHORT} -> ${NEW_SHORT}"
+          fi
+
+      - name: Create or update Pull Request
+        if: steps.check_pin.outputs.needs_update == 'true'
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: chore/bump-everest-core
+          delete-branch: true
+          commit-message: "chore(deps): bump everest-core to ${{ steps.check_pin.outputs.new_short }}"
+          title: "chore(deps): bump everest-core to ${{ steps.check_pin.outputs.new_short }}"
+          body: |
+            Automated weekly bump of `EVEREST_CORE_REF` in `.github/workflows/release.yml`.
+
+            - **Previous commit**: `${{ steps.check_pin.outputs.old_sha }}`
+            - **New commit**: `${{ steps.check_pin.outputs.new_sha }}`
+            - **Compare**: https://github.com/EVerest/everest-core/compare/${{ steps.check_pin.outputs.old_sha }}...${{ steps.check_pin.outputs.new_sha }}
+
+            ### Automated Verification
+            - Build & install `greenup-everest` against `everest-core` `main`: **passed**
+            - `manager --check` on `single`, `metal-1pt`, `dual`: **passed**
+            - Unit tests (`ctest`) & full E2E suite: **passed**
+
+            > Please review upstream changes (and consider a `dry_run` release build on Trixie `arm64`) before merging.
+          labels: |
+            dependencies
+            automated

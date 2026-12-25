@@ -296,7 +296,7 @@ jobs:
           ls -lh "$ARCHIVE"
 
       - name: Upload bundle artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: bundle-${{ matrix.target_id }}
           path: dist/greenup-everest-*.tar.gz

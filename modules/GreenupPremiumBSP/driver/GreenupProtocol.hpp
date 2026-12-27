@@ -75,6 +75,7 @@ enum class DomSocketMode : uint8_t {
 enum class OcppStatusKind : uint8_t {
     Unknown = 0,
     Available,
+    Preparing,
     PreparingT2S,
     PreparingDOM,
     Charging,

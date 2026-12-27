@@ -130,6 +130,7 @@ private:
     void raise_error_locked(TargetSlot slot, const std::string& type, const std::string& msg, PendingCallbacks& cb);
     void clear_error_code_group_locked(PendingCallbacks& cb);
     void clear_state_error_locked(const std::string& type, TargetSlot slot, PendingCallbacks& cb);
+    bool badge_sequence_in_flight_locked() const;
     static PpAmpacity map_pp_ampacity(int raw_pp);
     static std::vector<ErrorDescriptor> descriptors_for_error_code(int code);
 
@@ -156,6 +157,7 @@ private:
     bool t2s_preparing_{false};
     bool t2s_badge_armed_{false};
     bool t2s_remote_badge_pending_{false};
+    bool t2s_preempt_from_dom_pending_{false};
     bool rfid_lp_sent_{false};
     std::optional<int> t2s_pending_amps_;
     std::optional<int> t2s_last_sent_amps_;

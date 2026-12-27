@@ -29,6 +29,12 @@ std::string json_escape(const std::string& in) {
         case '"':
             out += "\\\"";
             break;
+        case '\b':
+            out += "\\b";
+            break;
+        case '\f':
+            out += "\\f";
+            break;
         case '\n':
             out += "\\n";
             break;
@@ -38,9 +44,17 @@ std::string json_escape(const std::string& in) {
         case '\t':
             out += "\\t";
             break;
-        default:
-            out.push_back(c);
+        default: {
+            const auto uc = static_cast<unsigned char>(c);
+            if (uc < 0x20) {
+                char buf[7];
+                std::snprintf(buf, sizeof(buf), "\\u%04x", static_cast<unsigned int>(uc));
+                out += buf;
+            } else {
+                out.push_back(c);
+            }
             break;
+        }
         }
     }
     return out;

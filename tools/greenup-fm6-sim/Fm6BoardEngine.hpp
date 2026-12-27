@@ -38,6 +38,10 @@ struct BoardConfig {
     bool t2c_enabled{true};
     bool dom_enabled{false};
     bool start_in_bootloader{false};
+    int initial_error_code{0};
+    int initial_cp_voltage{12};
+    int initial_pp_ampacity{0};
+    bool initial_dom_present{false};
     double nominal_voltage_v{230.0};
     double car_limit_a{32.0};                  ///< Simulated EV onboard charger max draw per phase
     double grid_base_load_a[3]{8.5, 4.0, 3.2}; ///< Background building load for DLMCI when modbus_dlma=1
@@ -136,6 +140,7 @@ public:
 
 private:
     void reset_ram_from_eeprom_locked(bool emit_prompt);
+    void update_ev_plugged_locked();
     void step_fsm_locked(std::chrono::steady_clock::time_point now);
     void enter_state_a_locked(std::chrono::steady_clock::time_point now);
     void emit_ocpp_status_if_changed_locked(bool force = false);
@@ -173,6 +178,8 @@ private:
     int eeprom_writes_{0};
 
     // Volatile RAM runtime registers
+    bool supervisor_mode_{true};
+    int initialized_{0};
     int fm_{6};
     bool ocpp_mode_{true};
     bool rfid_enabled_{true};
@@ -183,6 +190,8 @@ private:
     bool badge_anim_{false};
     bool badge_pending_{false};
     bool badge_accepted_{false};
+    bool waiting_for_badge_t2s_{false};
+    bool waiting_for_badge_dom_{false};
     std::chrono::steady_clock::time_point badge_time_{};
     int ocppcto_ms_{30000};
 
@@ -194,10 +203,12 @@ private:
     int ccs_{32};
     int ccco_{32};
     int cc_{32};
+    bool cp_direct_request_{false};
 
     ChargerState state_{ChargerState::A};
     int cp_voltage_{12};
     int pp_ampacity_{0};
+    bool ev_plugged_{false};
     bool dom_present_{false};
     bool cable_locked_{false};
     bool t2s_contactor_closed_{false};
@@ -206,6 +217,7 @@ private:
     bool dom_session_active_{false};
     bool t2s_switch_pending_{true};
     bool cph_logged_{false};
+    int cph_sec_count_{0};
     std::chrono::steady_clock::time_point session_start_ts_{};
     double session_last_power_w_{0.0};
     int error_code_{0};

@@ -167,6 +167,7 @@ class Hil058001MatrixE2ETest(unittest.TestCase):
             # Re-enable while vehicle is already plugged: Inoperative -> plug -> Operative -> Preparing
             avail_off2 = env.ocpp.change_availability(connector_id=1, availability_type="Inoperative")
             self.assertEqual(avail_off2["payload"]["status"], "Accepted")
+            env.sim.wait_for(lambda s: s.get("t2c_enabled") is False, desc="T2CNOK sent before plug")
             env.ocpp.wait_for_status(1, "Unavailable", cp_id=env.cp_id, timeout=15.0)
             env.sim.plug(pp=32)
             hist_avail = env.ocpp.history()

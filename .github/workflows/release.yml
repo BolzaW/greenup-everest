@@ -25,6 +25,10 @@ env:
   EVEREST_CORE_REF: '2026.10.1'
   EVEREST_INCLUDE_MODULES: 'Auth;EnergyManager;EnergyNode;EvseManager;EvseSecurity;OCPPmulti;PersistentStore;System'
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   validate:
     name: Validate Tag & Version

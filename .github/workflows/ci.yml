@@ -142,17 +142,17 @@ jobs:
         with:
           path: greenup-everest
 
-      - name: Resolve pinned everest-core commit from release.yml
+      - name: Resolve pinned everest-core ref from release.yml
         id: ev_ref
         run: |
           set -euo pipefail
-          SHA="$(sed -nE "s/^[[:space:]]*EVEREST_CORE_REF:[[:space:]]*'([0-9a-f]+)'.*/\1/p" greenup-everest/.github/workflows/release.yml | head -n1)"
-          if [ -z "$SHA" ]; then
+          REF="$(sed -nE "s/^[[:space:]]*EVEREST_CORE_REF:[[:space:]]*'([^']+)'.*/\1/p" greenup-everest/.github/workflows/release.yml | head -n1)"
+          if [ -z "$REF" ]; then
             echo "::error::Unable to read EVEREST_CORE_REF from greenup-everest/.github/workflows/release.yml"
             exit 1
           fi
-          echo "sha=${SHA}" >> "$GITHUB_OUTPUT"
-          echo "Pinned everest-core commit: ${SHA}"
+          echo "ref=${REF}" >> "$GITHUB_OUTPUT"
+          echo "Pinned everest-core ref: ${REF}"
 
       - name: Install system & EVerest dependencies
         run: |
@@ -166,7 +166,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: EVerest/everest-core
-          ref: ${{ steps.ev_ref.outputs.sha }}
+          ref: ${{ steps.ev_ref.outputs.ref }}
           path: everest-core
 
       - name: Cache built everest-core dist
@@ -179,7 +179,7 @@ jobs:
             everest-core/build/_deps/everest-cmake-src
             everest-core/build/_deps/nlohmann_json_schema_validator-src/src
             everest-core/build/lib/everest/framework/generated
-          key: everest-core-ubuntu24-${{ steps.ev_ref.outputs.sha }}
+          key: everest-core-ubuntu24-${{ steps.ev_ref.outputs.ref }}
 
       - name: Build & install everest-core (if cache miss)
         if: steps.cache_everest.outputs.cache-hit != 'true'

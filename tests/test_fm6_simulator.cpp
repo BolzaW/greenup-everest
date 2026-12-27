@@ -31,7 +31,7 @@ std::string send_unix_json_line(const std::string& socket_path, const std::strin
     if (fd < 0) {
         return {};
     }
-    struct sockaddr_un addr{};
+    struct sockaddr_un addr {};
     addr.sun_family = AF_UNIX;
     std::snprintf(addr.sun_path, sizeof(addr.sun_path), "%s", socket_path.c_str());
     if (::connect(fd, reinterpret_cast<struct sockaddr*>(&addr), sizeof(addr)) != 0) {
@@ -50,7 +50,7 @@ std::string send_unix_json_line(const std::string& socket_path, const std::strin
     }
 
     std::string reply;
-    struct pollfd pfd{};
+    struct pollfd pfd {};
     pfd.fd = fd;
     pfd.events = POLLIN;
     while (::poll(&pfd, 1, 2000) > 0) {

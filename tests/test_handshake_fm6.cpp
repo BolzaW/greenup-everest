@@ -453,7 +453,7 @@ TEST(GreenupHandshakeFm6Test, KeepaliveTimeoutAndMidSessionBootloaderEscRecover)
     char slave_name[256]{};
     ASSERT_EQ(::openpty(&master_fd, &slave_fd, slave_name, nullptr, nullptr), 0);
 
-    struct termios tio{};
+    struct termios tio {};
     ASSERT_EQ(::tcgetattr(slave_fd, &tio), 0);
     ::cfmakeraw(&tio);
     ::tcsetattr(slave_fd, TCSANOW, &tio);

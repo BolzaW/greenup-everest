@@ -130,6 +130,7 @@ private:
     void raise_error_locked(TargetSlot slot, const std::string& type, const std::string& msg, PendingCallbacks& cb);
     void clear_error_code_group_locked(PendingCallbacks& cb);
     void clear_state_error_locked(const std::string& type, TargetSlot slot, PendingCallbacks& cb);
+    bool badge_sequence_in_flight_locked() const;
     static PpAmpacity map_pp_ampacity(int raw_pp);
     static std::vector<ErrorDescriptor> descriptors_for_error_code(int code);
 

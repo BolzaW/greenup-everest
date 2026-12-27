@@ -734,5 +734,62 @@ TEST(GreenupStateMapperTest, PreemptsActiveDomSessionViaPolledCpVoltage) {
     EXPECT_EQ(rec.commands[1].first, "CAUOK");
 }
 
+TEST(GreenupStateMapperTest, PreventsDuplicateRfidAuth1AcrossAuthAndPwmRace) {
+    RecordedActions rec;
+    GreenupStateMapper mapper(rec.make_callbacks(), DomSocketMode::Evse);
+    auto id = make_default_identity(ChargerState::A);
+    id.dom_enabled = true;
+
+    // 1. DOM race: on_auth_accepted arrives before dom_pwm_on while board is still in State:A
+    mapper.on_connected(id);
+    mapper.on_frame(parse_frame("OCPPStatus:Preparing-DOM"));
+    rec.clear_records();
+    mapper.on_auth_accepted("DOM_USER", true);
+    mapper.dom_pwm_on(50.0);
+    ASSERT_EQ(rec.commands.size(), 3U);
+    EXPECT_EQ(rec.commands[0].first, "RFIDIdLP:DOM_USER");
+    EXPECT_EQ(rec.commands[1].first, "RFIDA:1");
+    EXPECT_EQ(rec.commands[2].first, "RFIDId:DOM_USER");
+    rec.clear_records();
+    mapper.on_frame(parse_frame("State:F"));
+    ASSERT_EQ(rec.commands.size(), 1U);
+    EXPECT_EQ(rec.commands[0].first, "CAUOK");
+
+    // 2. DOM reverse race: dom_pwm_on arrives before on_auth_accepted / on_auth_used_to_start
+    mapper.on_connected(id);
+    mapper.on_frame(parse_frame("OCPPStatus:Preparing-DOM"));
+    rec.clear_records();
+    mapper.dom_pwm_on(50.0);
+    mapper.on_auth_processing("DOM_USER");
+    mapper.on_auth_accepted("DOM_USER", true);
+    mapper.on_auth_used_to_start("DOM_USER");
+    ASSERT_EQ(rec.commands.size(), 3U);
+    EXPECT_EQ(rec.commands[0].first, "RFIDIdLP:REMOTE");
+    EXPECT_EQ(rec.commands[1].first, "RFIDA:1");
+    EXPECT_EQ(rec.commands[2].first, "RFIDId:REMOTE");
+    rec.clear_records();
+    mapper.on_frame(parse_frame("State:F"));
+    ASSERT_EQ(rec.commands.size(), 1U);
+    EXPECT_EQ(rec.commands[0].first, "CAUOK");
+
+    // 3. T2S reverse race: t2s_pwm_on arrives before on_auth_processing / on_auth_accepted / on_auth_used_to_start
+    mapper.on_connected(id);
+    mapper.on_frame(parse_frame("OCPPStatus:Preparing-T2S"));
+    rec.clear_records();
+    mapper.t2s_pwm_on(26.7);
+    mapper.on_auth_processing("T2S_USER");
+    mapper.on_auth_accepted("T2S_USER", true);
+    mapper.on_auth_used_to_start("T2S_USER");
+    ASSERT_EQ(rec.commands.size(), 3U);
+    EXPECT_EQ(rec.commands[0].first, "RFIDIdLP:REMOTE");
+    EXPECT_EQ(rec.commands[1].first, "RFIDA:1");
+    EXPECT_EQ(rec.commands[2].first, "RFIDId:REMOTE");
+    rec.clear_records();
+    mapper.on_frame(parse_frame("State:B"));
+    ASSERT_EQ(rec.commands.size(), 2U);
+    EXPECT_EQ(rec.commands[0].first, "CC:16");
+    EXPECT_EQ(rec.commands[1].first, "CAUOK");
+}
+
 } // namespace
 } // namespace greenup::test

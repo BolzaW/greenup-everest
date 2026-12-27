@@ -169,9 +169,10 @@ class DualMidDlmFaultsResilienceE2ETest(unittest.TestCase):
             env.ocpp.wait_for_status(1, "Available", cp_id=env.cp_id, timeout=20.0)
 
             # 5. ATmega soft reboot (State:X) -> auto-resync -> new session succeeds
+            hist_reboot = env.ocpp.history()
+            seq_before_reboot = hist_reboot[-1]["seq"] if hist_reboot else 0
             env.sim.reboot()
-            time.sleep(0.5)
-            env.ocpp.wait_for_status(1, "Available", cp_id=env.cp_id, timeout=15.0)
+            env.ocpp.wait_for_status(1, "Available", cp_id=env.cp_id, min_seq=seq_before_reboot, timeout=20.0)
 
             env.sim.plug(pp=32)
             env.ocpp.wait_for_status(1, "Preparing", cp_id=env.cp_id, timeout=15.0)

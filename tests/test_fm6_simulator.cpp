@@ -492,6 +492,14 @@ TEST(Fm6SimulatorIntegrationTest, DualBoardSwappedSidesBootloaderControlServerAn
     EXPECT_NE(status_res.find("\"pp_ampacity\":32"), std::string::npos);
     EXPECT_NE(status_res.find("\"side\":49"), std::string::npos);
 
+    // Control characters (e.g. bootloader exit bytes arriving after timeout) must be JSON-escaped
+    w2->engine().process_command(std::string("\x1b\x01\x04", 3) + "RaspberryPiModeOK");
+    const auto escaped_res = server.handle_request(R"({"cmd":"status","side":"right"})");
+    EXPECT_NE(escaped_res.find(R"(\u001b\u0001\u0004RaspberryPiModeOK)"), std::string::npos);
+    for (unsigned char ch : escaped_res) {
+        EXPECT_GE(ch, 0x20U);
+    }
+
     controller.stop();
     reader.stop();
     server.stop();

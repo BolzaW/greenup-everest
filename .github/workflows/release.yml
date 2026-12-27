@@ -35,7 +35,7 @@ jobs:
       is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
     steps:
       - name: Checkout greenup-everest
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Resolve and verify tag against CMakeLists.txt
         id: meta
@@ -110,12 +110,12 @@ jobs:
           git config --global --add safe.directory '*'
 
       - name: Checkout greenup-everest
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: greenup-everest
 
       - name: Checkout pinned everest-core
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: EVerest/everest-core
           ref: ${{ env.EVEREST_CORE_REF }}

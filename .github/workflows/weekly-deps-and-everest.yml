@@ -17,7 +17,7 @@ jobs:
       everest_sha: ${{ steps.ev_sha.outputs.sha }}
     steps:
       - name: Checkout greenup-everest
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: greenup-everest
 
@@ -30,7 +30,7 @@ jobs:
             libcurl4-openssl-dev libsystemd-dev libcap-dev mosquitto
 
       - name: Checkout latest everest-core main
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: EVerest/everest-core
           ref: main
@@ -109,7 +109,7 @@ jobs:
       pull-requests: write
     steps:
       - name: Checkout greenup-everest
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Check if release.yml pin needs updating
         id: check_pin

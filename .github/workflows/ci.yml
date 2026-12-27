@@ -12,7 +12,7 @@ jobs:
     name: C++17 Unit & Simulator Tests + Coverage
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install build & coverage tools
         run: |
@@ -49,7 +49,7 @@ jobs:
     name: Sanitizers (ASan + LSan + UBSan)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install build tools
         run: |
@@ -75,7 +75,7 @@ jobs:
     name: ThreadSanitizer (Clang TSan)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install Clang & build tools
         run: |
@@ -103,7 +103,7 @@ jobs:
     name: clang-format & clang-tidy
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install clang-format, clang-tidy & build tools
         run: |
@@ -138,7 +138,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout greenup-everest
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: greenup-everest
 
@@ -163,7 +163,7 @@ jobs:
             libcurl4-openssl-dev libsystemd-dev libcap-dev mosquitto
 
       - name: Checkout pinned everest-core
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: EVerest/everest-core
           ref: ${{ steps.ev_ref.outputs.sha }}

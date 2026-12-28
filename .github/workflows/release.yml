@@ -214,7 +214,7 @@ jobs:
 
           while IFS= read -r -d '' f; do
             if [ ! -L "$f" ] && file -b "$f" | grep -q '^ELF'; then
-              patchelf --set-rpath '$ORIGIN/../../../lib' "$f"
+              patchelf --set-rpath '$ORIGIN/../../../../lib' "$f"
               strip --strip-unneeded "$f" || true
             fi
           done < <(find stage/libexec/everest/modules -type f -print0)

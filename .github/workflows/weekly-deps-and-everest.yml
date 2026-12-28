@@ -166,7 +166,7 @@ jobs:
           git diff .github/workflows/release.yml
 
       - name: Create or update Pull Request
-        uses: peter-evans/create-pull-request@v7
+        uses: peter-evans/create-pull-request@v8
         with:
           branch: chore/bump-everest-core
           delete-branch: true

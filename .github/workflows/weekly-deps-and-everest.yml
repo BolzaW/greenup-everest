@@ -5,16 +5,71 @@ on:
   schedule:
     - cron: "0 6 * * 1"
   workflow_dispatch:
+    inputs:
+      force_run:
+        description: "Run build & E2E validation even if EVEREST_CORE_REF is already on the latest stable release"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
-  check-upstream-and-e2e:
-    name: Upstream everest-core Compatibility & Full E2E
+  check-latest-release:
+    name: Check Latest Stable everest-core Release
     runs-on: ubuntu-24.04
     outputs:
-      everest_sha: ${{ steps.ev_sha.outputs.sha }}
+      old_ref: ${{ steps.check.outputs.old_ref }}
+      new_ref: ${{ steps.check.outputs.new_ref }}
+      needs_update: ${{ steps.check.outputs.needs_update }}
+    steps:
+      - name: Checkout greenup-everest
+        uses: actions/checkout@v7
+
+      - name: Compare pinned EVEREST_CORE_REF against latest upstream stable tag
+        id: check
+        run: |
+          set -euo pipefail
+          OLD_REF="$(sed -nE "s/^[[:space:]]*EVEREST_CORE_REF:[[:space:]]*'([^']+)'.*/\1/p" .github/workflows/release.yml | head -n1)"
+          if [ -z "$OLD_REF" ]; then
+            echo "::error::Unable to read EVEREST_CORE_REF from .github/workflows/release.yml"
+            exit 1
+          fi
+
+          NEW_REF="$(git ls-remote --tags --refs https://github.com/EVerest/everest-core.git \
+            | awk -F/ '{print $NF}' \
+            | grep -E '^[0-9]{4}\.[0-9]{2}\.[0-9]+$' \
+            | sort -V \
+            | tail -n1)"
+          if [ -z "$NEW_REF" ]; then
+            echo "::error::Unable to discover latest stable release tag on EVerest/everest-core"
+            exit 1
+          fi
+
+          echo "old_ref=${OLD_REF}" >> "$GITHUB_OUTPUT"
+          echo "new_ref=${NEW_REF}" >> "$GITHUB_OUTPUT"
+
+          if [ "$OLD_REF" = "$NEW_REF" ]; then
+            echo "needs_update=false" >> "$GITHUB_OUTPUT"
+            echo "EVEREST_CORE_REF is already on the latest stable release (${NEW_REF})."
+          else
+            echo "needs_update=true" >> "$GITHUB_OUTPUT"
+            echo "New stable everest-core release available: ${OLD_REF} -> ${NEW_REF}"
+          fi
+
+      - name: Check latest GoogleTest release tag
+        run: |
+          LATEST_GTEST=$(git ls-remote --tags --refs https://github.com/google/googletest.git 'v*' \
+            | awk -F/ '{print $NF}' | sort -V | tail -n1)
+          echo "Latest upstream GoogleTest tag: ${LATEST_GTEST}"
+          grep -n "googletest/archive\|URL https://github.com/google/googletest" tests/CMakeLists.txt || true
+
+  validate-everest-release:
+    name: Validate everest-core ${{ needs.check-latest-release.outputs.new_ref }} & Full E2E
+    needs: check-latest-release
+    if: ${{ needs.check-latest-release.outputs.needs_update == 'true' || (github.event_name == 'workflow_dispatch' && inputs.force_run) }}
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout greenup-everest
         uses: actions/checkout@v7
@@ -29,17 +84,12 @@ jobs:
             libboost-all-dev libgpiod-dev libssl-dev libsqlite3-dev \
             libcurl4-openssl-dev libsystemd-dev libcap-dev mosquitto
 
-      - name: Checkout latest everest-core main
+      - name: Checkout everest-core ${{ needs.check-latest-release.outputs.new_ref }}
         uses: actions/checkout@v7
         with:
           repository: EVerest/everest-core
-          ref: main
+          ref: ${{ needs.check-latest-release.outputs.new_ref }}
           path: everest-core
-
-      - name: Resolve everest-core commit SHA
-        id: ev_sha
-        run: |
-          echo "sha=$(git -C everest-core rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Cache built everest-core dist
         id: cache_everest
@@ -51,7 +101,7 @@ jobs:
             everest-core/build/_deps/everest-cmake-src
             everest-core/build/_deps/nlohmann_json_schema_validator-src/src
             everest-core/build/lib/everest/framework/generated
-          key: everest-core-ubuntu24-${{ steps.ev_sha.outputs.sha }}
+          key: everest-core-ubuntu24-${{ needs.check-latest-release.outputs.new_ref }}
 
       - name: Build & install everest-core (if cache miss)
         if: steps.cache_everest.outputs.cache-hit != 'true'
@@ -66,7 +116,7 @@ jobs:
           cmake --build everest-core/build -j
           cmake --install everest-core/build
 
-      - name: Build & install greenup-everest against latest everest-core
+      - name: Build & install greenup-everest against everest-core ${{ needs.check-latest-release.outputs.new_ref }}
         run: |
           cmake -S greenup-everest -B greenup-everest/build -G Ninja \
             -DEVEREST_CORE_DIST_DIR="$PWD/everest-core/build/dist" \
@@ -83,7 +133,7 @@ jobs:
               --config "$PWD/greenup-everest/config/config-greenup-pro-${cfg}.yaml"
           done
 
-      - name: Run CTest (50 tests)
+      - name: Run CTest
         run: ctest --test-dir greenup-everest/build --output-on-failure
 
       - name: Run full E2E suite (7 scenarios)
@@ -93,16 +143,10 @@ jobs:
           EVEREST_GRACEFUL_SHUTDOWN: "1"
         run: python3 -m unittest discover -s greenup-everest/tests/e2e -p "test_*.py" -v
 
-      - name: Check latest GoogleTest release tag
-        run: |
-          LATEST_GTEST=$(git ls-remote --tags --refs https://github.com/google/googletest.git 'v*' \
-            | awk -F/ '{print $NF}' | sort -V | tail -n1)
-          echo "Latest upstream GoogleTest tag: ${LATEST_GTEST}"
-          grep -n "googletest/archive\|URL https://github.com/google/googletest" greenup-everest/tests/CMakeLists.txt || true
-
   propose-everest-bump:
-    name: Propose everest-core Ref Update PR
-    needs: check-upstream-and-e2e
+    name: Propose everest-core Release Update PR
+    needs: [check-latest-release, validate-everest-release]
+    if: ${{ needs.check-latest-release.outputs.needs_update == 'true' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -111,55 +155,36 @@ jobs:
       - name: Checkout greenup-everest
         uses: actions/checkout@v7
 
-      - name: Check if release.yml pin needs updating
-        id: check_pin
+      - name: Update EVEREST_CORE_REF in release.yml
         env:
-          NEW_SHA: ${{ needs.check-upstream-and-e2e.outputs.everest_sha }}
+          OLD_REF: ${{ needs.check-latest-release.outputs.old_ref }}
+          NEW_REF: ${{ needs.check-latest-release.outputs.new_ref }}
         run: |
           set -euo pipefail
-          OLD_SHA="$(sed -nE "s/^[[:space:]]*EVEREST_CORE_REF:[[:space:]]*'([0-9a-f]+)'.*/\1/p" .github/workflows/release.yml | head -n1)"
-          if [ -z "$OLD_SHA" ]; then
-            echo "::error::Unable to read EVEREST_CORE_REF from .github/workflows/release.yml"
-            exit 1
-          fi
-
-          OLD_SHORT="${OLD_SHA:0:7}"
-          NEW_SHORT="${NEW_SHA:0:7}"
-          echo "old_sha=${OLD_SHA}" >> "$GITHUB_OUTPUT"
-          echo "old_short=${OLD_SHORT}" >> "$GITHUB_OUTPUT"
-          echo "new_sha=${NEW_SHA}" >> "$GITHUB_OUTPUT"
-          echo "new_short=${NEW_SHORT}" >> "$GITHUB_OUTPUT"
-
-          if [ "$OLD_SHA" = "$NEW_SHA" ]; then
-            echo "needs_update=false" >> "$GITHUB_OUTPUT"
-            echo "EVEREST_CORE_REF is already up to date (${NEW_SHORT})."
-          else
-            echo "needs_update=true" >> "$GITHUB_OUTPUT"
-            sed -i -E "s|(EVEREST_CORE_REF:[[:space:]]*')${OLD_SHA}(')|\1${NEW_SHA}\2|" .github/workflows/release.yml
-            echo "Updated EVEREST_CORE_REF: ${OLD_SHORT} -> ${NEW_SHORT}"
-          fi
+          sed -i -E "s|(^[[:space:]]*EVEREST_CORE_REF:[[:space:]]*')[^']+(')|\1${NEW_REF}\2|" .github/workflows/release.yml
+          echo "Updated EVEREST_CORE_REF: ${OLD_REF} -> ${NEW_REF}"
+          git diff .github/workflows/release.yml
 
       - name: Create or update Pull Request
-        if: steps.check_pin.outputs.needs_update == 'true'
         uses: peter-evans/create-pull-request@v7
         with:
           branch: chore/bump-everest-core
           delete-branch: true
-          commit-message: "chore(deps): bump everest-core to ${{ steps.check_pin.outputs.new_short }}"
-          title: "chore(deps): bump everest-core to ${{ steps.check_pin.outputs.new_short }}"
+          commit-message: "chore(deps): bump everest-core to ${{ needs.check-latest-release.outputs.new_ref }}"
+          title: "chore(deps): bump everest-core to ${{ needs.check-latest-release.outputs.new_ref }}"
           body: |
-            Automated weekly bump of `EVEREST_CORE_REF` in `.github/workflows/release.yml`.
+            Automated bump of `EVEREST_CORE_REF` in `.github/workflows/release.yml` to the latest stable `everest-core` release.
 
-            - **Previous commit**: `${{ steps.check_pin.outputs.old_sha }}`
-            - **New commit**: `${{ steps.check_pin.outputs.new_sha }}`
-            - **Compare**: https://github.com/EVerest/everest-core/compare/${{ steps.check_pin.outputs.old_sha }}...${{ steps.check_pin.outputs.new_sha }}
+            - **Previous release**: `${{ needs.check-latest-release.outputs.old_ref }}`
+            - **New release**: `${{ needs.check-latest-release.outputs.new_ref }}` (https://github.com/EVerest/everest-core/releases/tag/${{ needs.check-latest-release.outputs.new_ref }})
+            - **Compare**: https://github.com/EVerest/everest-core/compare/${{ needs.check-latest-release.outputs.old_ref }}...${{ needs.check-latest-release.outputs.new_ref }}
 
             ### Automated Verification
-            - Build & install `greenup-everest` against `everest-core` `main`: **passed**
+            - Build & install `greenup-everest` against `everest-core` `${{ needs.check-latest-release.outputs.new_ref }}`: **passed**
             - `manager --check` on `single`, `metal-1pt`, `dual`: **passed**
             - Unit tests (`ctest`) & full E2E suite: **passed**
 
-            > Please review upstream changes (and consider a `dry_run` release build on Trixie `arm64`) before merging.
+            > Please review upstream release notes (and consider a `dry_run` release build on Trixie `arm64`) before merging.
           labels: |
             dependencies
             automated

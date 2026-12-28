@@ -4,6 +4,8 @@
 
 This document describes the ARM64 cross-compilation workflow, deployment on **Raspberry Pi OS 64-bit Lite** (`aarch64`, **Debian 13 Trixie**), and **Hardware-in-the-Loop (HIL)** validation matrix for a **Legrand Green'up Premium `0 580 01`** charger (single-phase 32 A, Type 2S socket only, no domestic 2P+T socket, no physical RFID reader) driven by an independent **OCPP 1.6J test bench** from a **Windows/Linux host PC**.
 
+> **Tested `everest-core` version (2026-12-22 HIL run)**: commit [`727cf617db4c5c8a42138b69b797f714cb5f7f00`](https://github.com/EVerest/everest-core/commit/727cf617db4c5c8a42138b69b797f714cb5f7f00) on `main` (2026-12-13). Subsequent official releases pin the latest stable `everest-core` release tag (starting with `2026.10.1`).
+
 ---
 
 ## 1. Test Bench Architecture

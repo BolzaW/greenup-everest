@@ -21,9 +21,13 @@ permissions:
   contents: write
 
 env:
-  # Pinned everest-core commit for reproducible release bundles (validated in HIL on Debian 13 Trixie arm64).
-  EVEREST_CORE_REF: '727cf617db4c5c8a42138b69b797f714cb5f7f00'
+  # Pinned stable everest-core release tag for reproducible release bundles (Debian 13 Trixie arm64).
+  EVEREST_CORE_REF: '2026.10.1'
   EVEREST_INCLUDE_MODULES: 'Auth;EnergyManager;EnergyNode;EvseManager;EvseSecurity;OCPPmulti;PersistentStore;System'
+
+defaults:
+  run:
+    shell: bash
 
 jobs:
   validate:
@@ -218,10 +222,12 @@ jobs:
           # Record build provenance inside the archive
           OS_PRETTY="$(. /etc/os-release && printf '%s' "${PRETTY_NAME:-unknown}")"
           GREENUP_SHA="$(git -C greenup-everest rev-parse HEAD)"
+          EVEREST_SHA="$(git -C everest-core rev-parse HEAD)"
           cat > stage/BUILD_INFO.txt <<EOF
           greenup-everest tag    : ${TAG_NAME}
           greenup-everest commit : ${GREENUP_SHA}
-          everest-core commit    : ${EVEREST_CORE_REF}
+          everest-core ref       : ${EVEREST_CORE_REF}
+          everest-core commit    : ${EVEREST_SHA}
           everest-core modules   : ${EVEREST_INCLUDE_MODULES}
           target                 : ${TARGET_ID}
           architecture           : $(uname -m)
@@ -334,5 +340,5 @@ jobs:
           body: |
             ### Prebuilt Bundle
             - **Target OS**: Raspberry Pi OS 64-bit Lite (**Debian 13 Trixie**, `aarch64` / `arm64`)
-            - **Bundled `everest-core` commit**: `${{ env.EVEREST_CORE_REF }}` (`Auth`, `EnergyManager`, `EnergyNode`, `EvseManager`, `EvseSecurity`, `OCPPmulti`, `PersistentStore`, `System`)
+            - **Bundled `everest-core` release**: `${{ env.EVEREST_CORE_REF }}` (`Auth`, `EnergyManager`, `EnergyNode`, `EvseManager`, `EvseSecurity`, `OCPPmulti`, `PersistentStore`, `System`)
             - **Deployment guide**: see [How to Deploy](https://github.com/BolzaW/greenup-everest#how-to-deploy) in the README and verify integrity with `sha256sum -c SHA256SUMS.txt`.

@@ -187,13 +187,28 @@ Depending on its manufacturing generation, the official **Legrand 059056 communi
 
 Flash a new microSD card with a clean **Raspberry Pi OS** image with **SSH access enabled** — preferably **Raspberry Pi OS 64-bit Lite (Debian 13 Trixie)**, which is the version tested and validated in HIL (other Raspberry Pi OS releases are also supported as long as you compile against their matching sysroot).
 
-### 1. Package & Transfer the Build
+### 1. Get the Bundle (Prebuilt Release or Self-Built)
+
+**Option A — Prebuilt GitHub Release archive (recommended for Debian 13 Trixie `arm64`):**
+
+On **Raspberry Pi OS 64-bit Lite (Debian 13 Trixie)**, you do not need to compile anything. Download the prebuilt `trixie-arm64` archive and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/BolzaW/greenup-everest/releases) directly onto the Pi (replace `v0.1.0` with the desired tag):
+```bash
+VERSION=v0.1.0
+ARCHIVE="greenup-everest-${VERSION}-trixie-arm64.tar.gz"
+curl -fsSLO "https://github.com/BolzaW/greenup-everest/releases/download/${VERSION}/${ARCHIVE}"
+curl -fsSLO "https://github.com/BolzaW/greenup-everest/releases/download/${VERSION}/SHA256SUMS.txt"
+sha256sum -c --ignore-missing SHA256SUMS.txt
+mv "${ARCHIVE}" /tmp/
+```
+The release archive already bundles `everest-core` (minimal 8 modules), `greenup-everest`, the ready-to-use configs in `etc/everest/`, and relocatable `$ORIGIN` RPATHs (plus `BUILD_INFO.txt`).
+
+**Option B — Package your own cross-compiled build:**
 ```bash
 cp config/config-greenup-pro-*.yaml config/ocpp-16-config.json \
   /path/to/everest-core/build-arm64/dist/etc/everest/
 
-tar -C /path/to/everest-core/build-arm64/dist -czf everest-greenup-trixie-arm64.tar.gz .
-scp everest-greenup-trixie-arm64.tar.gz pi@<KIT_IP>:/tmp/
+tar -C /path/to/everest-core/build-arm64/dist -czf /tmp/everest-greenup-trixie-arm64.tar.gz .
+scp /tmp/everest-greenup-trixie-arm64.tar.gz pi@<KIT_IP>:/tmp/
 ```
 
 ### 2. Install Runtime Dependencies on the 059056 Communication Kit (Debian 13 Trixie)
@@ -206,10 +221,13 @@ sudo apt update && sudo apt install -y \
 sudo systemctl enable --now mosquitto
 sudo usermod -aG dialout "$USER"   # log out and back in to apply
 
+# Replace the filename below if using a self-built archive from Option B
+ARCHIVE=/tmp/greenup-everest-v0.1.0-trixie-arm64.tar.gz
 sudo mkdir -p /opt/everest
-sudo tar -xzf /tmp/everest-greenup-trixie-arm64.tar.gz -C /opt/everest
-rm /tmp/everest-greenup-trixie-arm64.tar.gz
+sudo tar -xzf "${ARCHIVE}" -C /opt/everest
+rm "${ARCHIVE}"
 
+# Optional when using the prebuilt release archive (RPATHs use $ORIGIN), recommended for custom builds
 echo "/opt/everest/lib" | sudo tee /etc/ld.so.conf.d/everest.conf
 sudo ldconfig
 ```

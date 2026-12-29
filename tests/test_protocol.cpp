@@ -238,5 +238,45 @@ TEST(GreenupProtocolTest, ParsesStandaloneOcppPreparingStatus) {
     EXPECT_EQ(prep_dom.ocpp_status, OcppStatusKind::PreparingDOM);
 }
 
+TEST(GreenupProtocolTest, ParsesAndFormatsOcppFrontButtonAndRs485Params) {
+    auto pac_stop = parse_frame("OCPPPAC:0");
+    EXPECT_EQ(pac_stop.type, FrameType::OcppFrontButton);
+    EXPECT_FALSE(pac_stop.bool_value);
+    EXPECT_EQ(pac_stop.int_value, 0);
+
+    auto pac_idle = parse_frame("OCPPPAC:1");
+    EXPECT_EQ(pac_idle.type, FrameType::OcppFrontButton);
+    EXPECT_TRUE(pac_idle.bool_value);
+    EXPECT_EQ(pac_idle.int_value, 1);
+
+    auto baud = parse_frame("ModbusB:4");
+    EXPECT_EQ(baud.type, FrameType::ModbusBaudIndex);
+    EXPECT_EQ(baud.int_value, 4);
+
+    auto parity = parse_frame("ModbusP:2");
+    EXPECT_EQ(parity.type, FrameType::ModbusParityMode);
+    EXPECT_EQ(parity.int_value, 2);
+
+    EXPECT_EQ(parse_modbus_baud_rate("auto"), ModbusBaudRate::Auto);
+    EXPECT_EQ(parse_modbus_baud_rate("9600"), ModbusBaudRate::Baud9600);
+    EXPECT_EQ(parse_modbus_baud_rate("19200"), ModbusBaudRate::Baud19200);
+    EXPECT_EQ(parse_modbus_baud_rate("115200"), ModbusBaudRate::Baud115200);
+    EXPECT_EQ(parse_modbus_baud_rate("invalid"), ModbusBaudRate::Auto);
+
+    EXPECT_EQ(parse_modbus_parity("auto"), ModbusParity::Auto);
+    EXPECT_EQ(parse_modbus_parity("none"), ModbusParity::None);
+    EXPECT_EQ(parse_modbus_parity("even"), ModbusParity::Even);
+    EXPECT_EQ(parse_modbus_parity("odd"), ModbusParity::Odd);
+    EXPECT_EQ(parse_modbus_parity("invalid"), ModbusParity::Auto);
+
+    EXPECT_EQ(format_modbus_baud_index(ModbusBaudRate::Auto), "");
+    EXPECT_EQ(format_modbus_baud_index(ModbusBaudRate::Baud9600), "ModbusB:3");
+    EXPECT_EQ(format_modbus_baud_index(ModbusBaudRate::Baud19200), "ModbusB:4");
+    EXPECT_EQ(format_modbus_parity(ModbusParity::Auto), "");
+    EXPECT_EQ(format_modbus_parity(ModbusParity::None), "ModbusP:0");
+    EXPECT_EQ(format_modbus_parity(ModbusParity::Even), "ModbusP:1");
+    EXPECT_EQ(format_modbus_parity(ModbusParity::Odd), "ModbusP:2");
+}
+
 } // namespace
 } // namespace greenup

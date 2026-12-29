@@ -19,7 +19,7 @@ Native **C++17** hardware driver modules for [**EVerest**](https://github.com/EV
 
 This project started when I wanted to integrate my own Legrand Green'up Premium charger into home automation through [`greenup-link`](https://github.com/BolzaW/greenup-link), because Legrand's stock software stack fell short of my needs (no local API, no MQTT, and a buggy OCPP implementation).
 
-While building `greenup-link`, I learned Legrand's internal USB serial protocol and ended up analyzing the firmware running on the charger's ATmega2560 power board. That deeper look made something clear: the official **Legrand 059056 communication kit** (which is based on a Raspberry Pi) is surprisingly fragile in production — its SD card has a limited lifespan, and the stock software stack piles up bugs and heavy disk writes that only accelerate wear.
+While building `greenup-link`, I learned Legrand's internal USB serial protocol and how the charger's ATmega2560 power board interacts with the communication kit. That closer look made something clear: the official **Legrand 059056 communication kit** (which is based on a Raspberry Pi) is surprisingly fragile in production — its SD card has a limited lifespan, and the stock software stack piles up bugs and heavy disk writes that only accelerate wear.
 
 For **condominiums (HOAs) and businesses** relying on **OCPP**, **Modbus MID metering**, and **RFID access control**, a lightweight home-automation gateway is not enough: keeping these stations alive long-term calls for a solid, professional-grade stack. That is why I turned to [**EVerest**](https://github.com/EVerest/everest-core) and wrote this dedicated native driver.
 
@@ -88,7 +88,7 @@ It provides two native EVerest C++17 modules:
 - **`tools/ocpp_bench.py`** — Interactive **OCPP 1.6J / 2.0.1 CSMS test bench** written in pure Python stdlib (zero `pip` dependencies, runs on Linux/WSL and Windows). Supports `remote_start`, `remote_stop`, `limit`, `unlock`, `availability`, `trigger`, `reset`, `auth_tag`, `--protocol ocpp2.0.1`, and full JSON frame logging.
 - **`scripts/run_sim_env.sh`** — One-command launcher that spins up Mosquitto, `greenup-fm6-sim`, `everest-core` (`manager`), and `ocpp_bench.py` in an isolated workspace.
 - **Automated tests**:
-  - **51 C++ unit & PTY integration tests** (`tests/`, GoogleTest + `ctest`) covering protocol parsing, `FM:6` handshake, state machine, MID/fallback energy integration, RFID USB/Wiegand decoding, and the 5-scenario regression matrix.
+  - **59 C++ unit & PTY integration tests** (`tests/`, GoogleTest + `ctest`) covering protocol parsing, `FM:6` handshake, state machine, MID/fallback energy integration, RFID USB/Wiegand decoding, and the 5-scenario regression matrix, plus `OcppBenchTest` for the OCPP 1.6J / 2.0.1 test bench.
   - **Full-stack E2E tests** (`tests/e2e/`) exercising real `everest-core` + `OCPPmulti` (both **OCPP 1.6J** and **OCPP 2.0.1**) + `EvseManager` + `Auth` + `EnergyManager` + `GreenupPremiumBSP` + `GreenupRfidReader` against `greenup-fm6-sim` and `ocpp_bench.py`.
 - **HIL validation**: Validated **14 / 14** on a real Legrand Green'up Premium `0 580 01` with a **059056 communication kit** (Raspberry Pi 3B+) running Debian 13 Trixie 64-bit — see [docs/TEST_PLAN_HIL_058001.md](docs/TEST_PLAN_HIL_058001.md) and archived logs in [docs/logs/hil_058001_2026-12-22.txt](docs/logs/hil_058001_2026-12-22.txt).
 

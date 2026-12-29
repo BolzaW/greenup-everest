@@ -186,16 +186,23 @@ jobs:
           find stage/lib -maxdepth 1 -type f -name '*.a' -delete
           find stage/lib -type d -empty -delete
 
-          # Ship ready-to-use Green'up configurations, systemd unit, and documentation
+          # Ship ready-to-use Green'up configurations (OCPP 1.6J & 2.0.1), systemd unit, and documentation
           cp greenup-everest/config/config-greenup-pro-*.yaml \
             greenup-everest/config/ocpp-16-config.json \
             greenup-everest/config/everest-greenup.service \
             stage/etc/everest/
 
+          mkdir -p stage/etc/everest/ocpp-201/custom
+          cp greenup-everest/config/ocpp-201/custom/*.json \
+            stage/etc/everest/ocpp-201/custom/
+          ln -sfn ../../../share/everest/modules/OCPP201/component_config/standardized \
+            stage/etc/everest/ocpp-201/standardized
+
           mkdir -p stage/share/doc/greenup-everest
           cp greenup-everest/LICENSE \
             greenup-everest/README.md \
             greenup-everest/docs/COMPATIBLE_HARDWARE.md \
+            greenup-everest/docs/OCPP_201_AND_TLS.md \
             stage/share/doc/greenup-everest/
 
           # Rewrite RPATH to relocatable $ORIGIN paths and strip debug symbols
@@ -284,8 +291,8 @@ jobs:
             exit 1
           fi
 
-          # 4. Validate all three Green'up EVerest configurations using the staged native arm64 manager
-          for cfg in single metal-1pt dual; do
+          # 4. Validate all Green'up EVerest configurations (OCPP 1.6J & 2.0.1) using the staged native arm64 manager
+          for cfg in single single-ocpp201 metal-1pt dual; do
             "$PWD/stage/bin/manager" --check \
               --prefix "$PWD/stage" \
               --config "$PWD/stage/etc/everest/config-greenup-pro-${cfg}.yaml"

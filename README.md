@@ -85,11 +85,11 @@ It provides two native EVerest C++17 modules:
 `greenup-everest` ships with a full Software-in-the-Loop (SIL) and Hardware-in-the-Loop (HIL) toolchain so every scenario can be tested without touching a real charger:
 
 - **`tools/greenup-fm6-sim`** — Standalone C++17 ATmega2560 `FM:6` hardware simulator over Linux PTYs (`/tmp/.../ttyUSB0`, `ttyUSB1`, `ttyACM0`) with a Unix control socket, single/dual board emulation, MID/DLM telemetry, DOM 2P+T preemption, bootloader ESC injection, and fault injection.
-- **`tools/ocpp_bench.py`** — Interactive **OCPP 1.6J CSMS test bench** written in pure Python stdlib (zero `pip` dependencies, runs on Linux/WSL and Windows). Supports `remote_start`, `remote_stop`, `limit`, `unlock`, `availability`, `trigger`, `reset`, `auth_tag`, and full JSON frame logging.
+- **`tools/ocpp_bench.py`** — Interactive **OCPP 1.6J / 2.0.1 CSMS test bench** written in pure Python stdlib (zero `pip` dependencies, runs on Linux/WSL and Windows). Supports `remote_start`, `remote_stop`, `limit`, `unlock`, `availability`, `trigger`, `reset`, `auth_tag`, `--protocol ocpp2.0.1`, and full JSON frame logging.
 - **`scripts/run_sim_env.sh`** — One-command launcher that spins up Mosquitto, `greenup-fm6-sim`, `everest-core` (`manager`), and `ocpp_bench.py` in an isolated workspace.
 - **Automated tests**:
   - **51 C++ unit & PTY integration tests** (`tests/`, GoogleTest + `ctest`) covering protocol parsing, `FM:6` handshake, state machine, MID/fallback energy integration, RFID USB/Wiegand decoding, and the 5-scenario regression matrix.
-  - **7 full-stack E2E tests** (`tests/e2e/`) exercising real `everest-core` + `OCPPmulti` + `EvseManager` + `Auth` + `EnergyManager` + `GreenupPremiumBSP` + `GreenupRfidReader` against `greenup-fm6-sim` and `ocpp_bench.py`.
+  - **Full-stack E2E tests** (`tests/e2e/`) exercising real `everest-core` + `OCPPmulti` (both **OCPP 1.6J** and **OCPP 2.0.1**) + `EvseManager` + `Auth` + `EnergyManager` + `GreenupPremiumBSP` + `GreenupRfidReader` against `greenup-fm6-sim` and `ocpp_bench.py`.
 - **HIL validation**: Validated **14 / 14** on a real Legrand Green'up Premium `0 580 01` with a **059056 communication kit** (Raspberry Pi 3B+) running Debian 13 Trixie 64-bit — see [docs/TEST_PLAN_HIL_058001.md](docs/TEST_PLAN_HIL_058001.md) and archived logs in [docs/logs/hil_058001_2026-12-22.txt](docs/logs/hil_058001_2026-12-22.txt).
 
 ---
@@ -234,19 +234,20 @@ sudo ldconfig
 
 ### 3. Pick & Tune Your Configuration
 
-Three ready-to-use EVerest configurations are provided in [`config/`](config/) (see [docs/COMPATIBLE_HARDWARE.md](docs/COMPATIBLE_HARDWARE.md) for which model maps to each file):
+Ready-to-use EVerest configurations are provided in [`config/`](config/) (see [docs/COMPATIBLE_HARDWARE.md](docs/COMPATIBLE_HARDWARE.md) for which model maps to each file, and [docs/OCPP_201_AND_TLS.md](docs/OCPP_201_AND_TLS.md) for OCPP 2.0.1 / 2.1 and TLS setup):
 
 | Config file | Station topology |
 | :--- | :--- |
-| [`config/config-greenup-pro-single.yaml`](config/config-greenup-pro-single.yaml) | Single-point Type 2S (`0 580 01`, `0 580 02`, etc.) + RFID auto + OCPP 1.6J |
-| [`config/config-greenup-pro-metal-1pt.yaml`](config/config-greenup-pro-metal-1pt.yaml) | Metal Pro 1-point (Type 2S + supervised 2P+T Schuko) + RFID + OCPP 1.6J |
-| [`config/config-greenup-pro-dual.yaml`](config/config-greenup-pro-dual.yaml) | Metal Pro 2-point (2× Type 2S + 2× 2P+T, `right`/`left` auto-matching) + shared RFID + DLM + OCPP 1.6J |
+| [`config/config-greenup-pro-single.yaml`](config/config-greenup-pro-single.yaml) | Single-point Type 2S (`0 580 01`, `0 580 02`, etc.) + RFID auto + **OCPP 1.6J** |
+| [`config/config-greenup-pro-single-ocpp201.yaml`](config/config-greenup-pro-single-ocpp201.yaml) | Single-point Type 2S (`0 580 01`, `0 580 02`, etc.) + RFID auto + **OCPP 2.0.1 / 2.1** (`config/ocpp-201/custom/`) |
+| [`config/config-greenup-pro-metal-1pt.yaml`](config/config-greenup-pro-metal-1pt.yaml) | Metal Pro 1-point (Type 2S + supervised 2P+T Schuko) + RFID + **OCPP 1.6J** |
+| [`config/config-greenup-pro-dual.yaml`](config/config-greenup-pro-dual.yaml) | Metal Pro 2-point (2× Type 2S + 2× 2P+T, `right`/`left` auto-matching) + shared RFID + DLM + **OCPP 1.6J** |
 
 Key parameters to adjust before first run:
 
-1. **OCPP CSMS URL** in `/opt/everest/etc/everest/ocpp-16-config.json`:
-   - Set `"CentralSystemURI"` to your CSMS (e.g. EVCC, SteVe, CitrineOS, or `tools/ocpp_bench.py`: `"ws://<CSMS_IP>:9000/GREENUP_058001"`).
-   - Set `"ChargePointConfigPath": /opt/everest/etc/everest/ocpp-16-config.json` in your YAML config.
+1. **OCPP CSMS URL & Security**:
+   - **OCPP 1.6J**: edit `/opt/everest/etc/everest/ocpp-16-config.json` (`"CentralSystemURI"`, e.g. `"ws://<CSMS_IP>:9000/GREENUP_058001"` or `"wss://..."`) and point `"ChargePointConfigPath"` to it in your YAML config.
+   - **OCPP 2.0.1 / 2.1**: edit `/opt/everest/etc/everest/ocpp-201/custom/NetworkConfiguration_1.json` (`OcppCsmsUrl`), `SecurityCtrlr.json` (`Identity`, `BasicAuthPassword`, `SecurityProfile`), and `ChargingStation.json` (`SupplyPhases`: `1` for 1P, `3` for 3P) — see [docs/OCPP_201_AND_TLS.md](docs/OCPP_201_AND_TLS.md) for full OCPP 2.x and **TLS (`EvseSecurity`)** instructions.
 2. **Cable unlock behavior**:
    - In `ocpp-16-config.json`, `"StopTransactionOnEVSideDisconnect": true` and `"UnlockConnectorOnEVSideDisconnect": true` automatically stop the session and unlock the T2S cable when unplugged from the vehicle side (no re-badging required).
    - In the YAML config, `unlock_when_deauthorized: true` unlocks automatically on `RemoteStopTransaction` (convenient for home/private setups; set to `false` if a public operator requires re-badging to release the cable).

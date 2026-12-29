@@ -343,6 +343,17 @@ class SimEnvironment:
                 self.ocpp.wait_for_message("BootNotification", timeout=timeout)
                 self.ocpp.wait_for_status(1, "Available", cp_id=self.cp_id, timeout=timeout)
         except Exception:
+            ev_log = self.everest_log_path()
+            if os.path.exists(ev_log):
+                try:
+                    with open(ev_log, "r", encoding="utf-8", errors="replace") as fh:
+                        tail = fh.readlines()[-80:]
+                    sys.stderr.write("\n=== everest.log tail on startup failure ===\n")
+                    sys.stderr.writelines(tail)
+                    sys.stderr.write("=== end everest.log tail ===\n")
+                    sys.stderr.flush()
+                except OSError:
+                    pass
             self.stop()
             raise
 
@@ -548,25 +559,57 @@ class SimEnvironment:
             os.symlink(std_src, os.path.join(dst_dm_dir, "standardized"))
 
             def _set_actual(doc: Dict[str, Any], prop_key: str, val: Any) -> None:
-                prop = doc["properties"][prop_key]
-                for attr in prop["attributes"]:
+                prop = doc.get("properties", {}).get(prop_key)
+                if not prop:
+                    return
+                for attr in prop.get("attributes", []):
                     if attr.get("type") == "Actual":
                         attr["value"] = val
                         return
-                prop["attributes"].append({"type": "Actual", "value": val})
+                prop.setdefault("attributes", []).append({"type": "Actual", "value": val})
 
+            # Apply repo overrides on top of the active everest-core standardized schemas
+            # so E2E stays compatible across everest-core releases (e.g. 2026.10.1 vs main).
             src_custom_dir = os.path.join(REPO_ROOT, "config", "ocpp-201", "custom")
             for fname in os.listdir(src_custom_dir):
                 if not fname.endswith(".json"):
                     continue
-                with open(os.path.join(src_custom_dir, fname), "r", encoding="utf-8") as fh:
+                std_file = os.path.join(std_src, fname)
+                custom_file = os.path.join(src_custom_dir, fname)
+                base_file = std_file if os.path.exists(std_file) else custom_file
+                with open(base_file, "r", encoding="utf-8") as fh:
                     doc = json.load(fh)
+                with open(custom_file, "r", encoding="utf-8") as fh:
+                    override_doc = json.load(fh)
+                for prop_key, prop_val in override_doc.get("properties", {}).items():
+                    for attr in prop_val.get("attributes", []):
+                        if attr.get("type") == "Actual" and "value" in attr:
+                            _set_actual(doc, prop_key, attr["value"])
                 if fname == "NetworkConfiguration_1.json":
                     _set_actual(doc, "OcppCsmsUrl", f"ws://127.0.0.1:{self.ocpp_port}")
                 elif fname == "SecurityCtrlr.json":
                     _set_actual(doc, "SecurityCtrlrIdentity", self.cp_id)
                 elif fname == "InternalCtrlr.json":
                     _set_actual(doc, "ChargeBoxSerialNumber", self.cp_id)
+                    _set_actual(
+                        doc,
+                        "NetworkConnectionProfiles",
+                        json.dumps(
+                            [
+                                {
+                                    "configurationSlot": 1,
+                                    "connectionData": {
+                                        "messageTimeout": 60,
+                                        "ocppCsmsUrl": f"ws://127.0.0.1:{self.ocpp_port}",
+                                        "ocppInterface": "Any",
+                                        "ocppTransport": "JSON",
+                                        "ocppVersion": "OCPP20",
+                                        "securityProfile": 1,
+                                    },
+                                }
+                            ]
+                        ),
+                    )
                 with open(os.path.join(dst_custom_dir, fname), "w", encoding="utf-8") as fh:
                     json.dump(doc, fh, indent=2)
 

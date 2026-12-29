@@ -296,6 +296,101 @@ class OcppBenchTest(unittest.TestCase):
             finally:
                 bench.stop()
 
+    def test_ocpp201_subprotocol_transaction_event_and_csms_calls(self):
+        bench = OcppBenchServer(host="127.0.0.1", port=0, protocol="ocpp2.0.1")
+        bench.start()
+        try:
+            sock = socket.create_connection(("127.0.0.1", bench.bound_port), timeout=5.0)
+            try:
+                key = base64.b64encode(os.urandom(16)).decode("ascii")
+                req = (
+                    f"GET /GREENUP_201 HTTP/1.1\r\n"
+                    f"Host: 127.0.0.1:{bench.bound_port}\r\n"
+                    "Upgrade: websocket\r\n"
+                    "Connection: Upgrade\r\n"
+                    f"Sec-WebSocket-Key: {key}\r\n"
+                    "Sec-WebSocket-Protocol: ocpp2.1, ocpp2.0.1\r\n"
+                    "Sec-WebSocket-Version: 13\r\n\r\n"
+                ).encode("ascii")
+                sock.sendall(req)
+                raw = b""
+                while b"\r\n\r\n" not in raw:
+                    raw += sock.recv(1024)
+                header_text = raw.split(b"\r\n\r\n", 1)[0].decode("ascii")
+                self.assertIn("101 Switching Protocols", header_text)
+                self.assertIn("Sec-WebSocket-Protocol: ocpp2.0.1", header_text)
+
+                def send_and_recv(frame_obj):
+                    sock.sendall(_ws_mask_frame(OPCODE_TEXT, json.dumps(frame_obj).encode("utf-8")))
+                    op, payload = _ws_recv_frame(sock)
+                    self.assertEqual(op, OPCODE_TEXT)
+                    return json.loads(payload.decode("utf-8"))
+
+                boot = send_and_recv(
+                    [
+                        2,
+                        "b1",
+                        "BootNotification",
+                        {"reason": "PowerUp", "chargingStation": {"vendorName": "Legrand", "model": "Green'up Premium"}},
+                    ]
+                )
+                self.assertEqual(boot[0], 3)
+                self.assertEqual(boot[2]["status"], "Accepted")
+
+                st = send_and_recv(
+                    [
+                        2,
+                        "s1",
+                        "StatusNotification",
+                        {"timestamp": "2026-12-29T00:00:00Z", "connectorStatus": "Occupied", "evseId": 1, "connectorId": 1},
+                    ]
+                )
+                self.assertEqual(st[0], 3)
+                bench.wait_for_status(1, "Occupied", cp_id="GREENUP_201")
+
+                tx_start = send_and_recv(
+                    [
+                        2,
+                        "tx1",
+                        "TransactionEvent",
+                        {
+                            "eventType": "Started",
+                            "timestamp": "2026-12-29T00:01:00Z",
+                            "triggerReason": "Authorized",
+                            "seqNo": 0,
+                            "transactionInfo": {"transactionId": "tx-uuid-1", "chargingState": "Charging"},
+                            "evse": {"id": 1, "connectorId": 1},
+                            "idToken": {"idToken": "TAG201", "type": "ISO14443"},
+                            "meterValue": [{"timestamp": "2026-12-29T00:01:00Z", "sampledValue": [{"value": 100}]}],
+                        },
+                    ]
+                )
+                self.assertEqual(tx_start[2]["idTokenInfo"]["status"], "Accepted")
+                active_tx = bench.wait_for_transaction(1, active=True)
+                self.assertEqual(active_tx.transaction_id, "tx-uuid-1")
+
+                # Verify CSMS outgoing RequestStopTransaction uses OCPP 2.0.1 schema
+                received = []
+
+                def responder():
+                    op, payload = _ws_recv_frame(sock)
+                    self.assertEqual(op, OPCODE_TEXT)
+                    msg = json.loads(payload.decode("utf-8"))
+                    received.append(msg)
+                    sock.sendall(_ws_mask_frame(OPCODE_TEXT, json.dumps([3, msg[1], {"status": "Accepted"}]).encode("utf-8")))
+
+                t = threading.Thread(target=responder, daemon=True)
+                t.start()
+                stop_res = bench.remote_stop(cp_id="GREENUP_201", connector_id=1)
+                t.join(timeout=3.0)
+                self.assertTrue(stop_res["ok"])
+                self.assertEqual(received[0][2], "RequestStopTransaction")
+                self.assertEqual(received[0][3], {"transactionId": "tx-uuid-1"})
+            finally:
+                sock.close()
+        finally:
+            bench.stop()
+
 
 if __name__ == "__main__":
     unittest.main()

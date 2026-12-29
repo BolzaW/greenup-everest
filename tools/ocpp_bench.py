@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 """
-Standalone OCPP 1.6J CSMS test bench (pure Python standard library).
+Standalone OCPP 1.6J / 2.0.1 CSMS test bench (pure Python standard library).
 
 Serves both:
   1. Interactive HIL hardware testing on Windows / Linux (`python3 tools/ocpp_bench.py`)
@@ -78,7 +78,12 @@ class WebSocketConnection:
         self._write_lock = asyncio.Lock()
 
     @classmethod
-    async def accept(cls, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> "WebSocketConnection":
+    async def accept(
+        cls,
+        reader: asyncio.StreamReader,
+        writer: asyncio.StreamWriter,
+        preferred_protocol: Optional[str] = None,
+    ) -> "WebSocketConnection":
         raw_req = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), timeout=10.0)
         lines = raw_req.decode("latin-1", errors="replace").split("\r\n")
         if not lines or " " not in lines[0]:
@@ -105,8 +110,15 @@ class WebSocketConnection:
             p.strip() for p in headers.get("sec-websocket-protocol", "").split(",") if p.strip()
         ]
         chosen_proto = ""
-        if "ocpp1.6" in requested_protos:
+        if preferred_protocol and preferred_protocol != "auto":
+            if preferred_protocol in requested_protos:
+                chosen_proto = preferred_protocol
+            elif requested_protos:
+                chosen_proto = requested_protos[0]
+        elif "ocpp1.6" in requested_protos:
             chosen_proto = "ocpp1.6"
+        elif "ocpp2.0.1" in requested_protos:
+            chosen_proto = "ocpp2.0.1"
         elif requested_protos:
             chosen_proto = requested_protos[0]
 
@@ -240,7 +252,7 @@ class OcppLogEntry:
 
 @dataclass
 class TransactionRecord:
-    transaction_id: int
+    transaction_id: Any
     connector_id: int
     id_tag: str
     meter_start: int
@@ -250,6 +262,7 @@ class TransactionRecord:
     stop_timestamp: Optional[str] = None
     stop_reason: Optional[str] = None
     stop_id_tag: Optional[str] = None
+    charging_state: Optional[str] = None
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -263,6 +276,7 @@ class TransactionRecord:
             "stop_timestamp": self.stop_timestamp,
             "stop_reason": self.stop_reason,
             "stop_id_tag": self.stop_id_tag,
+            "charging_state": self.charging_state,
         }
 
 
@@ -271,9 +285,10 @@ class ChargePointState:
     charge_point_id: str
     connected: bool = False
     remote_addr: str = ""
+    protocol: str = "ocpp1.6"
     boot_info: Dict[str, Any] = field(default_factory=dict)
     connectors: Dict[int, Dict[str, Any]] = field(default_factory=dict)
-    active_transactions: Dict[int, int] = field(default_factory=dict)
+    active_transactions: Dict[int, Any] = field(default_factory=dict)
     meter_values: List[Dict[str, Any]] = field(default_factory=list)
     last_heartbeat: Optional[str] = None
     ws: Optional[WebSocketConnection] = None
@@ -284,6 +299,7 @@ class ChargePointState:
             "charge_point_id": self.charge_point_id,
             "connected": self.connected,
             "remote_addr": self.remote_addr,
+            "protocol": self.protocol,
             "boot_info": self.boot_info,
             "connectors": self.connectors,
             "active_transactions": self.active_transactions,
@@ -293,12 +309,13 @@ class ChargePointState:
 
 
 class OcppBenchServer:
-    """Thread-safe OCPP 1.6J CSMS test bench running an asyncio WebSocket server in a worker thread."""
+    """Thread-safe OCPP 1.6J / 2.0.1 CSMS test bench running an asyncio WebSocket server in a worker thread."""
 
     def __init__(
         self,
         host: str = "0.0.0.0",
         port: int = 9000,
+        protocol: str = "auto",
         heartbeat_interval: int = 30,
         default_auth_status: str = "Accepted",
         boot_status: str = "Accepted",
@@ -309,6 +326,7 @@ class OcppBenchServer:
     ):
         self.host = host
         self.port = port
+        self.protocol = protocol
         self.heartbeat_interval = heartbeat_interval
         self.default_auth_status = default_auth_status
         self.boot_status = boot_status
@@ -319,13 +337,14 @@ class OcppBenchServer:
 
         self.auth_tags: Dict[str, str] = {}
         self._next_tx_id = 100
+        self._next_remote_start_id = 1
         self._seq = 0
 
         self._lock = threading.RLock()
         self._cv = threading.Condition(self._lock)
         self._charge_points: Dict[str, ChargePointState] = {}
         self._history: List[OcppLogEntry] = []
-        self._transactions: Dict[int, TransactionRecord] = {}
+        self._transactions: Dict[Any, TransactionRecord] = {}
 
         self._loop: Optional[asyncio.AbstractEventLoop] = None
         self._thread: Optional[threading.Thread] = None
@@ -480,7 +499,7 @@ class OcppBenchServer:
         ws: Optional[WebSocketConnection] = None
         cp_id = ""
         try:
-            ws = await WebSocketConnection.accept(reader, writer)
+            ws = await WebSocketConnection.accept(reader, writer, preferred_protocol=self.protocol)
             cp_id = self._extract_cp_id(ws.path, peer_str)
             with self._cv:
                 cp = self._charge_points.get(cp_id)
@@ -494,9 +513,17 @@ class OcppBenchServer:
                 cp.ws = ws
                 cp.connected = True
                 cp.remote_addr = peer_str
+                cp.protocol = ws.subprotocol or "ocpp1.6"
                 self._cv.notify_all()
 
-            self._record_entry(cp_id, "IN", 0, "", "WebSocketConnected", {"remote": peer_str, "path": ws.path})
+            self._record_entry(
+                cp_id,
+                "IN",
+                0,
+                "",
+                "WebSocketConnected",
+                {"remote": peer_str, "path": ws.path, "protocol": ws.subprotocol},
+            )
 
             while True:
                 msg_text = await ws.recv_text()
@@ -584,6 +611,20 @@ class OcppBenchServer:
             return {"currentTime": now_iso}
 
         if action == "StatusNotification":
+            if "connectorStatus" in payload or "evseId" in payload:
+                # OCPP 2.0.1 StatusNotification
+                evse_id = int(payload.get("evseId", 1))
+                with self._cv:
+                    cp = self._charge_points[cp_id]
+                    cp.connectors[evse_id] = {
+                        "status": payload.get("connectorStatus", "Unknown"),
+                        "connectorId": int(payload.get("connectorId", 1)),
+                        "evseId": evse_id,
+                        "errorCode": "NoError",
+                        "timestamp": payload.get("timestamp", now_iso),
+                    }
+                    self._cv.notify_all()
+                return {}
             conn_id = int(payload.get("connectorId", 0))
             with self._cv:
                 cp = self._charge_points[cp_id]
@@ -599,8 +640,76 @@ class OcppBenchServer:
             return {}
 
         if action == "Authorize":
+            if "idToken" in payload and isinstance(payload["idToken"], dict):
+                # OCPP 2.0.1 Authorize
+                id_token = str(payload["idToken"].get("idToken", ""))
+                return {"idTokenInfo": {"status": self._resolve_id_tag_status(id_token)}}
             id_tag = str(payload.get("idTag", ""))
             return {"idTagInfo": {"status": self._resolve_id_tag_status(id_tag)}}
+
+        if action == "TransactionEvent":
+            # OCPP 2.0.1 TransactionEvent (Started / Updated / Ended)
+            event_type = str(payload.get("eventType", ""))
+            tx_info = payload.get("transactionInfo") or {}
+            tx_id_str = str(tx_info.get("transactionId", ""))
+            evse_obj = payload.get("evse") or {}
+            evse_id = int(evse_obj.get("id", 1))
+            ts = str(payload.get("timestamp", now_iso))
+            id_token_obj = payload.get("idToken")
+            id_token_val = str(id_token_obj.get("idToken", "")) if isinstance(id_token_obj, dict) else ""
+            meter_wh = 0
+            meter_vals = payload.get("meterValue") or []
+            if meter_vals:
+                for mv in meter_vals:
+                    for sv in mv.get("sampledValue") or []:
+                        if sv.get("measurand", "Energy.Active.Import.Register") == "Energy.Active.Import.Register":
+                            try:
+                                meter_wh = int(round(float(sv.get("value", 0))))
+                            except (TypeError, ValueError):
+                                pass
+
+            with self._cv:
+                cp = self._charge_points[cp_id]
+                if meter_vals:
+                    cp.meter_values.append(payload)
+                    if len(cp.meter_values) > 500:
+                        cp.meter_values = cp.meter_values[-250:]
+                tx = self._transactions.get(tx_id_str)
+                if event_type == "Started" or tx is None:
+                    tx = TransactionRecord(
+                        transaction_id=tx_id_str,
+                        connector_id=evse_id,
+                        id_tag=id_token_val,
+                        meter_start=meter_wh,
+                        start_timestamp=ts,
+                        active=(event_type != "Ended"),
+                        charging_state=tx_info.get("chargingState"),
+                    )
+                    self._transactions[tx_id_str] = tx
+                if id_token_val and not tx.id_tag:
+                    tx.id_tag = id_token_val
+                if "chargingState" in tx_info:
+                    tx.charging_state = str(tx_info["chargingState"])
+                if event_type == "Ended":
+                    tx.active = False
+                    tx.meter_stop = meter_wh
+                    tx.stop_timestamp = ts
+                    if "stoppedReason" in tx_info:
+                        tx.stop_reason = str(tx_info["stoppedReason"])
+                    elif "triggerReason" in payload:
+                        tx.stop_reason = str(payload["triggerReason"])
+                    if id_token_val:
+                        tx.stop_id_tag = id_token_val
+                    for c_id, active_id in list(cp.active_transactions.items()):
+                        if active_id == tx_id_str:
+                            del cp.active_transactions[c_id]
+                else:
+                    tx.active = True
+                    cp.active_transactions[evse_id] = tx_id_str
+                self._cv.notify_all()
+            if id_token_val:
+                return {"idTokenInfo": {"status": self._resolve_id_tag_status(id_token_val)}}
+            return {}
 
         if action == "StartTransaction":
             conn_id = int(payload.get("connectorId", 1))
@@ -666,6 +775,11 @@ class OcppBenchServer:
             "SecurityEventNotification",
             "SignedFirmwareStatusNotification",
             "LogStatusNotification",
+            "NotifyEvent",
+            "NotifyReport",
+            "NotifyMonitoringReport",
+            "ClearedChargingLimit",
+            "ReportChargingProfiles",
         ):
             return {}
 
@@ -890,6 +1004,13 @@ class OcppBenchServer:
         )
         return cfut.result(timeout=timeout + 2.0)
 
+    def _is_ocpp2(self, cp_id: Optional[str] = None) -> bool:
+        target_cp = self.resolve_cp_id(cp_id)
+        with self._lock:
+            cp = self._charge_points.get(target_cp)
+            proto = cp.protocol if cp else self.protocol
+        return proto.startswith("ocpp2")
+
     def remote_start(
         self,
         id_tag: str = "E2E_TAG",
@@ -898,14 +1019,27 @@ class OcppBenchServer:
         cp_id: Optional[str] = None,
         timeout: float = 10.0,
     ) -> Dict[str, Any]:
+        target_cp = self.resolve_cp_id(cp_id)
+        if self._is_ocpp2(target_cp):
+            with self._lock:
+                rs_id = self._next_remote_start_id
+                self._next_remote_start_id += 1
+            payload_v2: Dict[str, Any] = {
+                "evseId": connector_id,
+                "remoteStartId": rs_id,
+                "idToken": {"idToken": id_tag, "type": "ISO14443"},
+            }
+            if charging_profile is not None:
+                payload_v2["chargingProfile"] = charging_profile
+            return self.send_call("RequestStartTransaction", payload_v2, cp_id=target_cp, timeout=timeout)
         payload: Dict[str, Any] = {"connectorId": connector_id, "idTag": id_tag}
         if charging_profile is not None:
             payload["chargingProfile"] = charging_profile
-        return self.send_call("RemoteStartTransaction", payload, cp_id=cp_id, timeout=timeout)
+        return self.send_call("RemoteStartTransaction", payload, cp_id=target_cp, timeout=timeout)
 
     def remote_stop(
         self,
-        transaction_id: Optional[int] = None,
+        transaction_id: Optional[Any] = None,
         connector_id: Optional[int] = None,
         cp_id: Optional[str] = None,
         timeout: float = 10.0,
@@ -923,6 +1057,10 @@ class OcppBenchServer:
                     tx_id = next(reversed(list(self._transactions.keys())))
         if tx_id is None:
             raise RuntimeError("No active transaction found to stop")
+        if self._is_ocpp2(target_cp):
+            return self.send_call(
+                "RequestStopTransaction", {"transactionId": str(tx_id)}, cp_id=target_cp, timeout=timeout
+            )
         return self.send_call(
             "RemoteStopTransaction", {"transactionId": int(tx_id)}, cp_id=target_cp, timeout=timeout
         )
@@ -934,7 +1072,7 @@ class OcppBenchServer:
         unit: str = "A",
         purpose: str = "TxProfile",
         stack_level: int = 0,
-        transaction_id: Optional[int] = None,
+        transaction_id: Optional[Any] = None,
         charging_profile_id: int = 1,
         number_phases: Optional[int] = None,
         cp_id: Optional[str] = None,
@@ -945,6 +1083,36 @@ class OcppBenchServer:
         period: Dict[str, Any] = {"startPeriod": 0, "limit": limit}
         if number_phases is not None:
             period["numberPhases"] = number_phases
+        if self._is_ocpp2(target_cp):
+            v2_purpose = purpose
+            if v2_purpose == "ChargePointMaxProfile":
+                v2_purpose = "ChargingStationMaxProfile"
+            profile_v2: Dict[str, Any] = {
+                "id": charging_profile_id,
+                "stackLevel": stack_level,
+                "chargingProfilePurpose": v2_purpose,
+                "chargingProfileKind": "Relative" if v2_purpose == "TxProfile" else "Absolute",
+                "chargingSchedule": [
+                    {
+                        "id": 1,
+                        "chargingRateUnit": norm_unit,
+                        "chargingSchedulePeriod": [period],
+                    }
+                ],
+            }
+            if v2_purpose == "TxProfile":
+                tx_id = transaction_id
+                if tx_id is None:
+                    with self._lock:
+                        tx_id = self._charge_points[target_cp].active_transactions.get(connector_id)
+                if tx_id is not None:
+                    profile_v2["transactionId"] = str(tx_id)
+            return self.send_call(
+                "SetChargingProfile",
+                {"evseId": connector_id, "chargingProfile": profile_v2},
+                cp_id=target_cp,
+                timeout=timeout,
+            )
         profile: Dict[str, Any] = {
             "chargingProfileId": charging_profile_id,
             "stackLevel": stack_level,
@@ -978,6 +1146,21 @@ class OcppBenchServer:
         cp_id: Optional[str] = None,
         timeout: float = 10.0,
     ) -> Dict[str, Any]:
+        target_cp = self.resolve_cp_id(cp_id)
+        if self._is_ocpp2(target_cp):
+            payload_v2: Dict[str, Any] = {}
+            if profile_id is not None:
+                payload_v2["chargingProfileId"] = profile_id
+            criteria: Dict[str, Any] = {}
+            if connector_id is not None:
+                criteria["evseId"] = connector_id
+            if purpose is not None:
+                criteria["chargingProfilePurpose"] = purpose
+            if stack_level is not None:
+                criteria["stackLevel"] = stack_level
+            if criteria:
+                payload_v2["chargingProfileCriteria"] = criteria
+            return self.send_call("ClearChargingProfile", payload_v2, cp_id=target_cp, timeout=timeout)
         payload: Dict[str, Any] = {}
         if profile_id is not None:
             payload["id"] = profile_id
@@ -987,13 +1170,18 @@ class OcppBenchServer:
             payload["chargingProfilePurpose"] = purpose
         if stack_level is not None:
             payload["stackLevel"] = stack_level
-        return self.send_call("ClearChargingProfile", payload, cp_id=cp_id, timeout=timeout)
+        return self.send_call("ClearChargingProfile", payload, cp_id=target_cp, timeout=timeout)
 
     def unlock_connector(
         self, connector_id: int = 1, cp_id: Optional[str] = None, timeout: float = 10.0
     ) -> Dict[str, Any]:
+        target_cp = self.resolve_cp_id(cp_id)
+        if self._is_ocpp2(target_cp):
+            return self.send_call(
+                "UnlockConnector", {"evseId": connector_id, "connectorId": 1}, cp_id=target_cp, timeout=timeout
+            )
         return self.send_call(
-            "UnlockConnector", {"connectorId": connector_id}, cp_id=cp_id, timeout=timeout
+            "UnlockConnector", {"connectorId": connector_id}, cp_id=target_cp, timeout=timeout
         )
 
     def change_availability(
@@ -1003,10 +1191,16 @@ class OcppBenchServer:
         cp_id: Optional[str] = None,
         timeout: float = 10.0,
     ) -> Dict[str, Any]:
+        target_cp = self.resolve_cp_id(cp_id)
+        if self._is_ocpp2(target_cp):
+            payload_v2: Dict[str, Any] = {"operationalStatus": availability_type}
+            if connector_id > 0:
+                payload_v2["evse"] = {"id": connector_id}
+            return self.send_call("ChangeAvailability", payload_v2, cp_id=target_cp, timeout=timeout)
         return self.send_call(
             "ChangeAvailability",
             {"connectorId": connector_id, "type": availability_type},
-            cp_id=cp_id,
+            cp_id=target_cp,
             timeout=timeout,
         )
 
@@ -1433,9 +1627,15 @@ def _run_repl(bench: OcppBenchServer) -> None:
 
 
 def main(argv: Optional[List[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="Standalone OCPP 1.6J CSMS test bench")
+    parser = argparse.ArgumentParser(description="Standalone OCPP 1.6J / 2.0.1 CSMS test bench")
     parser.add_argument("--host", default="0.0.0.0", help="WebSocket bind host (default: 0.0.0.0)")
     parser.add_argument("--port", type=int, default=9000, help="WebSocket port (default: 9000)")
+    parser.add_argument(
+        "--protocol",
+        choices=("auto", "ocpp1.6", "ocpp2.0.1"),
+        default="auto",
+        help="Preferred OCPP WebSocket subprotocol (default: auto)",
+    )
     parser.add_argument("--heartbeat-interval", type=int, default=30, help="BootNotification interval (s)")
     parser.add_argument("--boot-status", default="Accepted", help="BootNotification status")
     parser.add_argument("--default-auth", default="Accepted", help="Default idTag status")
@@ -1455,6 +1655,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     bench = OcppBenchServer(
         host=args.host,
         port=args.port,
+        protocol=args.protocol,
         heartbeat_interval=args.heartbeat_interval,
         default_auth_status=args.default_auth,
         boot_status=args.boot_status,

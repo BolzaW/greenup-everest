@@ -246,10 +246,14 @@ class SimEnvironment:
         keep_workdir: bool = False,
         graceful_shutdown: Optional[bool] = None,
         extra_ocpp_config: Optional[Dict[str, Any]] = None,
+        ocpp_version: str = "1.6",
     ):
         if profile not in ("single", "metal-1pt", "dual"):
             raise ValueError(f"Unsupported profile '{profile}'")
+        if ocpp_version not in ("1.6", "2.0.1"):
+            raise ValueError(f"Unsupported ocpp_version '{ocpp_version}'")
         self.profile = profile
+        self.ocpp_version = ocpp_version
         self.model = model
         self.cp_id = cp_id or f"GREENUP_{model}"
         self.dual = (profile == "dual") if dual is None else dual
@@ -312,10 +316,11 @@ class SimEnvironment:
         self.ocpp_port = find_free_tcp_port()
 
         try:
-            # 1. Start OCPP 1.6J CSMS bench
+            # 1. Start OCPP 1.6J / 2.0.1 CSMS bench
             self.ocpp = OcppBenchServer(
                 host="127.0.0.1",
                 port=self.ocpp_port,
+                protocol="ocpp2.0.1" if self.ocpp_version == "2.0.1" else "ocpp1.6",
                 heartbeat_interval=30,
                 log_json_path=os.path.join(self.workdir, "ocpp_frames.jsonl"),
             )
@@ -522,11 +527,48 @@ class SimEnvironment:
             json.dump(ocpp_cfg, fh, indent=2)
 
         # Copy & patch EVerest YAML config
-        src_yaml = os.path.join(REPO_ROOT, "config", f"config-greenup-pro-{self.profile}.yaml")
+        if self.ocpp_version == "2.0.1" and self.profile == "single":
+            src_yaml = os.path.join(REPO_ROOT, "config", "config-greenup-pro-single-ocpp201.yaml")
+        else:
+            src_yaml = os.path.join(REPO_ROOT, "config", f"config-greenup-pro-{self.profile}.yaml")
         with open(src_yaml, "r", encoding="utf-8") as fh:
             ev_cfg = yaml.safe_load(fh)
 
         active = ev_cfg["active_modules"]
+
+        # Stage isolated OCPP 2.0.1 device model overrides when running in 2.0.1 mode
+        dst_dm_dir = None
+        if self.ocpp_version == "2.0.1":
+            dst_dm_dir = os.path.join(self.workdir, "ocpp-201")
+            dst_custom_dir = os.path.join(dst_dm_dir, "custom")
+            os.makedirs(dst_custom_dir, exist_ok=True)
+            std_src = os.path.join(
+                self.everest_dist, "share", "everest", "modules", "OCPP201", "component_config", "standardized"
+            )
+            os.symlink(std_src, os.path.join(dst_dm_dir, "standardized"))
+
+            def _set_actual(doc: Dict[str, Any], prop_key: str, val: Any) -> None:
+                prop = doc["properties"][prop_key]
+                for attr in prop["attributes"]:
+                    if attr.get("type") == "Actual":
+                        attr["value"] = val
+                        return
+                prop["attributes"].append({"type": "Actual", "value": val})
+
+            src_custom_dir = os.path.join(REPO_ROOT, "config", "ocpp-201", "custom")
+            for fname in os.listdir(src_custom_dir):
+                if not fname.endswith(".json"):
+                    continue
+                with open(os.path.join(src_custom_dir, fname), "r", encoding="utf-8") as fh:
+                    doc = json.load(fh)
+                if fname == "NetworkConfiguration_1.json":
+                    _set_actual(doc, "OcppCsmsUrl", f"ws://127.0.0.1:{self.ocpp_port}")
+                elif fname == "SecurityCtrlr.json":
+                    _set_actual(doc, "SecurityCtrlrIdentity", self.cp_id)
+                elif fname == "InternalCtrlr.json":
+                    _set_actual(doc, "ChargeBoxSerialNumber", self.cp_id)
+                with open(os.path.join(dst_custom_dir, fname), "w", encoding="utf-8") as fh:
+                    json.dump(doc, fh, indent=2)
 
         # PersistentStore isolated SQLite DB
         if "persistent_store" in active:
@@ -560,6 +602,11 @@ class SimEnvironment:
             ocm["DeviceModelDatabasePath"] = os.path.join(self.workdir, "device_model.db")
             ocm["UserConfigPath"] = os.path.join(self.workdir, "ocpp_user_config.json")
             ocm["MessageLogPath"] = os.path.join(self.workdir, "ocpp_messages")
+            if self.ocpp_version == "2.0.1" and dst_dm_dir is not None:
+                ocm["Mode"] = "Only2"
+                ocm["DeviceModelConfigPath"] = dst_dm_dir
+                ocm.pop("EnableLegacyConfigMigration", None)
+                ocm.pop("ChargePointConfigPath", None)
 
         dst_yaml = os.path.join(self.workdir, "config.yaml")
         with open(dst_yaml, "w", encoding="utf-8") as fh:

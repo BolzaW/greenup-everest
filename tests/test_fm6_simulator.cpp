@@ -7,6 +7,7 @@
 #include "SimControlServer.hpp"
 #include "UsbAcmRfidReader.hpp"
 
+#include <algorithm>
 #include <gtest/gtest.h>
 
 #include <atomic>
@@ -507,6 +508,53 @@ TEST(Fm6SimulatorIntegrationTest, DualBoardSwappedSidesBootloaderControlServerAn
     w1->stop();
     w2->stop();
     std::filesystem::remove_all(tmp_dir);
+}
+
+TEST(Fm6SimulatorTest, FrontButtonEmitsOcppPacWhenEnabledAndNothingWhenDisabled) {
+    greenup::sim::BoardConfig cfg{};
+    cfg.initial_fm = 6;
+    greenup::sim::Fm6BoardEngine engine(cfg);
+    std::vector<std::string> tx;
+    engine.set_callbacks([&](const std::string& line) { tx.push_back(line); }, nullptr);
+
+    engine.process_command("RaspberryPiModeOK");
+    engine.process_command("RFIDEOK");
+    engine.process_command("RFIDUMOK");
+    engine.plug_t2s(32);
+
+    // Default OCPPPAC=0: pressing button emits OCPP count only, no OCPPPAC:*
+    tx.clear();
+    engine.press_stop_button();
+    EXPECT_EQ(std::find(tx.begin(), tx.end(), "OCPPPAC:1"), tx.end());
+    EXPECT_EQ(std::find(tx.begin(), tx.end(), "OCPPPAC:0"), tx.end());
+
+    // Enable OCPPPACOK (no reply line on real ATmega) -> press in State:A emits OCPPPAC:1
+    tx.clear();
+    engine.process_command("OCPPPACOK");
+    EXPECT_TRUE(tx.empty());
+    EXPECT_TRUE(engine.snapshot().ocpp_pac);
+
+    engine.press_stop_button();
+    EXPECT_NE(std::find(tx.begin(), tx.end(), "OCPPPAC:1"), tx.end());
+
+    // Enter active session -> press emits OCPPPAC:0
+    engine.process_command("RFIDIdLP:AABBCCDD");
+    engine.process_command("RFIDA:1");
+    engine.process_command("RFIDId:AABBCCDD");
+    engine.process_command("CAUOK");
+    engine.ev_request_charge();
+    ASSERT_EQ(engine.snapshot().state, greenup::ChargerState::E);
+
+    tx.clear();
+    engine.press_stop_button();
+    EXPECT_NE(std::find(tx.begin(), tx.end(), "OCPPPAC:0"), tx.end());
+
+    // Disable OCPPPACNOK -> no OCPPPAC:* emitted
+    engine.process_command("OCPPPACNOK");
+    EXPECT_FALSE(engine.snapshot().ocpp_pac);
+    tx.clear();
+    engine.press_stop_button();
+    EXPECT_EQ(std::find(tx.begin(), tx.end(), "OCPPPAC:0"), tx.end());
 }
 
 } // namespace

@@ -39,7 +39,10 @@ struct Conf {
     bool enable_rfid_led_feedback;
     int ocpp_connection_timeout_s;
     bool disable_bluetooth;
+    bool enable_front_button_ocpp;
     std::string modbus_meter_mode;
+    std::string modbus_baud_rate;
+    std::string modbus_parity;
 };
 
 class GreenupPremiumBSP : public Everest::ModuleBase {

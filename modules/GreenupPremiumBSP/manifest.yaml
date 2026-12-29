@@ -56,6 +56,10 @@ config:
     description: Enforce BTNOK on startup to disable Bluetooth pairing in Pro/public deployments
     type: boolean
     default: true
+  enable_front_button_ocpp:
+    description: Enable ATmega front-panel button notifications in FM:6 (OCPPPACOK). When true, pressing the front button during an active session (OCPPPAC:0) requests a local stop; button presses while idle/Preparing (OCPPPAC:1) are logged only to preserve fail-closed authorization. Also enables front-button LED blinking in Preparing state.
+    type: boolean
+    default: false
   modbus_meter_mode:
     description: External RS485 MID/DLM meter configuration ("auto" read-only detection, "disabled" -> ModbusEMA=0/ModbusDLMA=0, "mid_meter" -> ModbusEMA=1/ModbusDLMA=0, "dlm_meter" -> ModbusEMA=1/ModbusDLMA=1)
     type: string
@@ -64,6 +68,30 @@ config:
       - disabled
       - mid_meter
       - dlm_meter
+    default: auto
+  modbus_baud_rate:
+    description: Optional RS485 baud rate for the external MID/DLM meter ("auto" leaves EEPROM unchanged; explicit values provision ATmega ModbusB index 0..8 only when different)
+    type: string
+    enum:
+      - auto
+      - "1200"
+      - "2400"
+      - "4800"
+      - "9600"
+      - "19200"
+      - "28800"
+      - "38400"
+      - "57600"
+      - "115200"
+    default: auto
+  modbus_parity:
+    description: Optional RS485 parity for the external MID/DLM meter ("auto" leaves EEPROM unchanged; "none"/"even"/"odd" provision ATmega ModbusP 0/1/2 only when different)
+    type: string
+    enum:
+      - auto
+      - none
+      - even
+      - odd
     default: auto
 provides:
   board_support:

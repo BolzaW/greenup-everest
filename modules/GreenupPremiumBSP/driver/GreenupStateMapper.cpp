@@ -396,6 +396,23 @@ void GreenupStateMapper::on_frame(const ParsedFrame& frame) {
                 cb.local_stops.push_back(TargetSlot::BoardSupport);
             }
             break;
+        case FrameType::OcppFrontButton:
+            // Front-panel button press in FM:6 with RFIDE=1 + OCPPPACOK:
+            // - OCPPPAC:0 during an active session triggers an EVerest local stop request.
+            // - OCPPPAC:1 in idle/Preparing (State:A) is intentionally ignored to keep FM:6 fail-closed.
+            if (!frame.bool_value) {
+                if (!driver_initiated_t2s_stop_ &&
+                    (state_ == ChargerState::B || state_ == ChargerState::C || state_ == ChargerState::D ||
+                     state_ == ChargerState::E || state_ == ChargerState::I || state_ == ChargerState::J ||
+                     state_ == ChargerState::M)) {
+                    cb.local_stops.push_back(TargetSlot::BoardSupport);
+                } else if (dom_mode_ == DomSocketMode::Evse && !driver_initiated_dom_stop_ &&
+                           (state_ == ChargerState::F || state_ == ChargerState::G || state_ == ChargerState::H ||
+                            state_ == ChargerState::P)) {
+                    cb.local_stops.push_back(TargetSlot::DomBoardSupport);
+                }
+            }
+            break;
         default:
             break;
         }

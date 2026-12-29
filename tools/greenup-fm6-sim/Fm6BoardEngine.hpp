@@ -35,6 +35,8 @@ struct BoardConfig {
     bool bt_enabled{false};
     bool modbus_ema{false};
     bool modbus_dlma{false};
+    int modbus_baud_index{4}; ///< EEPROM RS485 baud index (`4` = 19200 bps Legrand default)
+    int modbus_parity{1};     ///< EEPROM RS485 parity (`0` = none, `1` = even default, `2` = odd)
     bool t2c_enabled{true};
     bool dom_enabled{false};
     bool start_in_bootloader{false};
@@ -80,6 +82,9 @@ struct BoardSnapshot {
     bool dom_charge_auth{false};
     bool modbus_ema{false};
     bool modbus_dlma{false};
+    int modbus_baud_index{4};
+    int modbus_parity{1};
+    bool ocpp_pac{false};
 
     int ccs{32};
     int ccel{32};
@@ -175,6 +180,8 @@ private:
     bool bt_enabled_{false};
     bool modbus_ema_{false};
     bool modbus_dlma_{false};
+    int modbus_baud_index_{4};
+    int modbus_parity_{1};
     int eeprom_writes_{0};
 
     // Volatile RAM runtime registers
@@ -184,6 +191,7 @@ private:
     bool ocpp_mode_{true};
     bool rfid_enabled_{true};
     bool rfid_usage_mode_{true};
+    bool ocpp_pac_{false};
     int rfida_{2};
     bool rfid_inhibit_unlock_{false};
     bool badge_read_{false};

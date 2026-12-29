@@ -105,5 +105,15 @@ Configuration
   timeout configured via ``OCPPCTO:<ms>``.
 - ``disable_bluetooth`` *(boolean, default ``true``)*: disable Bluetooth
   pairing via ``BTNOK`` on startup.
+- ``enable_front_button_ocpp`` *(boolean, default ``false``)*: opt-in ATmega
+  front-panel button notifications in ``FM:6`` (``OCPPPACOK``). When enabled,
+  ``OCPPPAC:0`` during an active session requests an EVerest local stop while
+  ``OCPPPAC:1`` in idle/Preparing is logged only to preserve fail-closed mode.
 - ``modbus_meter_mode`` *(enum: ``auto``, ``disabled``, ``mid_meter``,
   ``dlm_meter``, default ``auto``)*: external RS485 MID/DLM meter mode.
+- ``modbus_baud_rate`` *(enum: ``auto``, ``1200``..``115200``, default
+  ``auto``)*: optional RS485 baud rate provisioned via ``ModbusB:`` only when
+  explicitly configured and different from EEPROM.
+- ``modbus_parity`` *(enum: ``auto``, ``none``, ``even``, ``odd``, default
+  ``auto``)*: optional RS485 parity provisioned via ``ModbusP:`` only when
+  explicitly configured and different from EEPROM.

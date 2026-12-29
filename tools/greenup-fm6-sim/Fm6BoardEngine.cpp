@@ -59,6 +59,8 @@ Fm6BoardEngine::Fm6BoardEngine(BoardConfig config) :
     bt_enabled_(config_.bt_enabled),
     modbus_ema_(config_.modbus_ema),
     modbus_dlma_(config_.modbus_dlma),
+    modbus_baud_index_(std::clamp(config_.modbus_baud_index, 0, 8)),
+    modbus_parity_(std::clamp(config_.modbus_parity, 0, 2)),
     fm_(config_.initial_fm),
     ocppcto_ms_(config_.ocppcto_ms),
     t2c_enabled_(config_.t2c_enabled),
@@ -109,6 +111,7 @@ void Fm6BoardEngine::reset_ram_from_eeprom_locked(bool emit_prompt) {
         dom_charge_auth_ = true;
     }
     rfid_inhibit_unlock_ = false;
+    ocpp_pac_ = false;
     reset_badge_locked();
 
     ccco_ = ccs_;
@@ -413,6 +416,31 @@ void Fm6BoardEngine::process_command(const std::string& cmd_line) {
         return;
     }
 
+    if (cmd_line.rfind("ModbusB:", 0) == 0) {
+        const int raw = std::atoi(cmd_line.c_str() + 8);
+        modbus_baud_index_ = (raw >= 0 && raw <= 8) ? raw : 3;
+        ++eeprom_writes_;
+        emit_line_locked("ModbusB:" + std::to_string(modbus_baud_index_));
+        return;
+    }
+
+    if (cmd_line.rfind("ModbusP:", 0) == 0) {
+        const int raw = std::atoi(cmd_line.c_str() + 8);
+        modbus_parity_ = (raw >= 0 && raw <= 2) ? raw : 1;
+        ++eeprom_writes_;
+        emit_line_locked("ModbusP:" + std::to_string(modbus_parity_));
+        return;
+    }
+
+    if (cmd_line == "OCPPPACOK") {
+        ocpp_pac_ = true;
+        return;
+    }
+    if (cmd_line == "OCPPPACNOK") {
+        ocpp_pac_ = false;
+        return;
+    }
+
     if (cmd_line.rfind("OCPPCTO:", 0) == 0) {
         ocppcto_ms_ = std::max(1000, std::atoi(cmd_line.c_str() + 8));
         emit_line_locked("OCPPCTO:" + std::to_string(ocppcto_ms_));
@@ -610,6 +638,10 @@ void Fm6BoardEngine::handle_query_locked(const std::string& q) {
         emit_line_locked(modbus_ema_ ? "ModbusEMA:1" : "ModbusEMA:0");
     } else if (q == "ModbusDLMA?") {
         emit_line_locked(modbus_dlma_ ? "ModbusDLMA:1" : "ModbusDLMA:0");
+    } else if (q == "ModbusB?") {
+        emit_line_locked("ModbusB:" + std::to_string(modbus_baud_index_));
+    } else if (q == "ModbusP?") {
+        emit_line_locked("ModbusP:" + std::to_string(modbus_parity_));
     } else if (q == "RFIDE?") {
         emit_line_locked(rfid_enabled_ ? "RFIDE:1" : "RFIDE:0");
     } else if (q == "RFIDUM?") {
@@ -1424,6 +1456,9 @@ void Fm6BoardEngine::press_stop_button() {
     const auto now = std::chrono::steady_clock::now();
     if (rfid_enabled_) {
         if (ocpp_mode_) {
+            if (ocpp_pac_ && (ev_plugged_ || dom_present_)) {
+                emit_line_locked(state_ == ChargerState::A ? "OCPPPAC:1" : "OCPPPAC:0");
+            }
             emit_line_locked("OCPP count: 15000");
         }
         return;
@@ -1534,6 +1569,9 @@ BoardSnapshot Fm6BoardEngine::snapshot() const {
     s.dom_charge_auth = dom_charge_auth_;
     s.modbus_ema = modbus_ema_;
     s.modbus_dlma = modbus_dlma_;
+    s.modbus_baud_index = modbus_baud_index_;
+    s.modbus_parity = modbus_parity_;
+    s.ocpp_pac = ocpp_pac_;
     s.ccs = ccs_;
     s.ccel = ccel_;
     s.ccco = ccco_;

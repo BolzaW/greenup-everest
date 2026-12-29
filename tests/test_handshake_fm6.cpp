@@ -596,5 +596,119 @@ TEST(GreenupHandshakeFm6Test, KeepaliveTimeoutAndMidSessionBootloaderEscRecover)
     }));
 }
 
+TEST(GreenupHandshakeFm6Test, ProvisionsOcppFrontButtonAndOptionalRs485WithZeroUnnecessaryEepromWrites) {
+    // 1. Defaults: OCPPPACNOK sent, ModbusB?/ModbusP? skipped, zero EEPROM writes
+    {
+        greenup::sim::BoardConfig sim_cfg{};
+        sim_cfg.initial_fm = 6;
+        sim_cfg.modbus_baud_index = 4; // 19200
+        sim_cfg.modbus_parity = 1;     // even
+
+        SimBoardFixture sim(sim_cfg);
+        ASSERT_TRUE(sim.start());
+
+        std::atomic<bool> connected{false};
+        ChargerIdentity captured_id{};
+        auto cfg = make_fast_config(sim.port_path());
+        GreenupController ctrl(cfg, {
+                                        [&](const ChargerIdentity& id) {
+                                            captured_id = id;
+                                            connected.store(true);
+                                        },
+                                        nullptr,
+                                        nullptr,
+                                        nullptr,
+                                    });
+        ctrl.start();
+        ASSERT_TRUE(wait_until([&]() { return connected.load(); }));
+        ctrl.stop();
+
+        const auto snap = sim.snapshot();
+        EXPECT_FALSE(captured_id.ocpp_front_button_enabled);
+        EXPECT_FALSE(snap.ocpp_pac);
+        EXPECT_EQ(captured_id.modbus_baud_index, -1);
+        EXPECT_EQ(captured_id.modbus_parity, -1);
+        EXPECT_EQ(snap.eeprom_writes, 0);
+        EXPECT_NE(std::find(snap.rx_commands.begin(), snap.rx_commands.end(), "OCPPPACNOK"), snap.rx_commands.end());
+        EXPECT_EQ(std::find(snap.rx_commands.begin(), snap.rx_commands.end(), "ModbusB?"), snap.rx_commands.end());
+        EXPECT_EQ(std::find(snap.rx_commands.begin(), snap.rx_commands.end(), "ModbusP?"), snap.rx_commands.end());
+    }
+
+    // 2. Explicit opt-in: OCPPPACOK + matching RS485 params -> zero EEPROM writes
+    {
+        greenup::sim::BoardConfig sim_cfg{};
+        sim_cfg.initial_fm = 6;
+        sim_cfg.modbus_baud_index = 4; // 19200
+        sim_cfg.modbus_parity = 1;     // even
+
+        SimBoardFixture sim(sim_cfg);
+        ASSERT_TRUE(sim.start());
+
+        std::atomic<bool> connected{false};
+        ChargerIdentity captured_id{};
+        auto cfg = make_fast_config(sim.port_path());
+        cfg.enable_front_button_ocpp = true;
+        cfg.modbus_baud_rate = ModbusBaudRate::Baud19200;
+        cfg.modbus_parity = ModbusParity::Even;
+        GreenupController ctrl(cfg, {
+                                        [&](const ChargerIdentity& id) {
+                                            captured_id = id;
+                                            connected.store(true);
+                                        },
+                                        nullptr,
+                                        nullptr,
+                                        nullptr,
+                                    });
+        ctrl.start();
+        ASSERT_TRUE(wait_until([&]() { return connected.load(); }));
+        ctrl.stop();
+
+        const auto snap = sim.snapshot();
+        EXPECT_TRUE(captured_id.ocpp_front_button_enabled);
+        EXPECT_TRUE(snap.ocpp_pac);
+        EXPECT_EQ(captured_id.modbus_baud_index, 4);
+        EXPECT_EQ(captured_id.modbus_parity, 1);
+        EXPECT_EQ(snap.eeprom_writes, 0);
+    }
+
+    // 3. Explicit differing RS485 params -> provisions ModbusB and ModbusP once
+    {
+        greenup::sim::BoardConfig sim_cfg{};
+        sim_cfg.initial_fm = 6;
+        sim_cfg.modbus_baud_index = 4; // 19200 -> change to 9600 (3)
+        sim_cfg.modbus_parity = 1;     // even  -> change to none (0)
+
+        SimBoardFixture sim(sim_cfg);
+        ASSERT_TRUE(sim.start());
+
+        std::atomic<bool> connected{false};
+        ChargerIdentity captured_id{};
+        auto cfg = make_fast_config(sim.port_path());
+        cfg.modbus_baud_rate = ModbusBaudRate::Baud9600;
+        cfg.modbus_parity = ModbusParity::None;
+        GreenupController ctrl(cfg, {
+                                        [&](const ChargerIdentity& id) {
+                                            captured_id = id;
+                                            connected.store(true);
+                                        },
+                                        nullptr,
+                                        nullptr,
+                                        nullptr,
+                                    });
+        ctrl.start();
+        ASSERT_TRUE(wait_until([&]() { return connected.load(); }));
+        ctrl.stop();
+
+        const auto snap = sim.snapshot();
+        EXPECT_EQ(captured_id.modbus_baud_index, 3);
+        EXPECT_EQ(captured_id.modbus_parity, 0);
+        EXPECT_EQ(snap.modbus_baud_index, 3);
+        EXPECT_EQ(snap.modbus_parity, 0);
+        EXPECT_EQ(snap.eeprom_writes, 2);
+        EXPECT_NE(std::find(snap.rx_commands.begin(), snap.rx_commands.end(), "ModbusB:3"), snap.rx_commands.end());
+        EXPECT_NE(std::find(snap.rx_commands.begin(), snap.rx_commands.end(), "ModbusP:0"), snap.rx_commands.end());
+    }
+}
+
 } // namespace
 } // namespace greenup::test

@@ -493,6 +493,42 @@ bool GreenupController::probe_and_handshake_port(const std::string& port, Charge
         }
     }
 
+    // Optional RS485 serial parameters (ModbusB / ModbusP) — query & write EEPROM ONLY when explicitly configured
+    if (config_.modbus_baud_rate != ModbusBaudRate::Auto) {
+        const int target_baud_idx = static_cast<int>(config_.modbus_baud_rate);
+        if (auto mb = query_during_handshake(cmd::kModbusBaudQuery, FrameType::ModbusBaudIndex, tmo, disc)) {
+            out_identity.modbus_baud_index = mb->int_value;
+            if (mb->int_value != target_baud_idx) {
+                const std::string cmd_str = format_modbus_baud_index(config_.modbus_baud_rate);
+                log(LogLevel::Info, "Provisioning RS485 baud rate (" + cmd_str + ")");
+                if (auto r = query_during_handshake(cmd_str, FrameType::ModbusBaudIndex, tmo, disc)) {
+                    out_identity.modbus_baud_index = r->int_value;
+                } else if (disc) {
+                    return false;
+                }
+            }
+        } else if (disc) {
+            return false;
+        }
+    }
+    if (config_.modbus_parity != ModbusParity::Auto) {
+        const int target_parity = static_cast<int>(config_.modbus_parity);
+        if (auto mp = query_during_handshake(cmd::kModbusParityQuery, FrameType::ModbusParityMode, tmo, disc)) {
+            out_identity.modbus_parity = mp->int_value;
+            if (mp->int_value != target_parity) {
+                const std::string cmd_str = format_modbus_parity(config_.modbus_parity);
+                log(LogLevel::Info, "Provisioning RS485 parity (" + cmd_str + ")");
+                if (auto r = query_during_handshake(cmd_str, FrameType::ModbusParityMode, tmo, disc)) {
+                    out_identity.modbus_parity = r->int_value;
+                } else if (disc) {
+                    return false;
+                }
+            }
+        } else if (disc) {
+            return false;
+        }
+    }
+
     // Step 12: OCPPCTO:<ms>
     const std::string cto_cmd = format_ocpp_connection_timeout(config_.ocpp_connection_timeout_s);
     query_during_handshake(cto_cmd, FrameType::OcppConnectionTimeout, tmo, disc);
@@ -510,6 +546,16 @@ bool GreenupController::probe_and_handshake_port(const std::string& port, Charge
         out_identity.rfid_usage_mode = rum->bool_value;
     } else if (disc) {
         return false;
+    }
+
+    // Step 13b: Front-panel button OCPP notifications (RAM-only, fire-and-forget — ATmega sends no reply)
+    {
+        const std::string_view pac_cmd = config_.enable_front_button_ocpp ? cmd::kOcppPacOk : cmd::kOcppPacNok;
+        log(LogLevel::Info, "TX -> " + std::string(pac_cmd));
+        if (!transport_.write_line(pac_cmd)) {
+            return false;
+        }
+        out_identity.ocpp_front_button_enabled = config_.enable_front_button_ocpp;
     }
 
     // Step 14: T2COK + 2PCOK / 2PCNOK
@@ -707,6 +753,13 @@ void GreenupController::run_connected_loop() {
             std::snprintf(buf, sizeof(buf), "Session summary (%s): wait=%ds charge=%ds hp_W=%.2f hc_W=%.2f",
                           frame.text_value.c_str(), s.waiting_time_s, s.charging_time_s, s.hp_power_W, s.hc_power_W);
             log(LogLevel::Info, buf);
+        } else if (frame.type == FrameType::OcppFrontButton) {
+            if (frame.bool_value) {
+                log(LogLevel::Info, "Front-panel button pressed in idle/Preparing state (OCPPPAC:1) — ignored to "
+                                    "preserve FM:6 fail-closed authorization");
+            } else {
+                log(LogLevel::Info, "Front-panel button stop requested (OCPPPAC:0)");
+            }
         }
 
         if (active_sync.has_value() && frame.type == *active_sync->expected_reply) {

@@ -68,6 +68,43 @@ class SmokeE2ETest(unittest.TestCase):
             self.assertIn("Detected charge phase mode: Mono (1P)", log_text)
             self.assertIn("Session summary (EVplug):", log_text)
 
+    def test_front_button_ocpp_stop_and_rs485_provisioning(self):
+        with SimEnvironment(
+            profile="single",
+            model="058001",
+            no_rfid=True,
+            extra_bsp_config={
+                "enable_front_button_ocpp": True,
+                "modbus_baud_rate": "9600",
+                "modbus_parity": "none",
+            },
+        ) as env:
+            assert env.ocpp is not None and env.sim is not None
+
+            snap = env.sim.wait_for(lambda s: s.get("fm") == 6 and s.get("ocpp_pac") is True, desc="OCPPPACOK handshake")
+            self.assertEqual(snap["modbus_baud_index"], 3)
+            self.assertEqual(snap["modbus_parity"], 0)
+
+            # Plug in -> Preparing, pressing front button emits OCPPPAC:1 which must remain fail-closed
+            env.sim.plug(pp=32)
+            env.ocpp.wait_for_status(1, "Preparing", cp_id=env.cp_id, timeout=15.0)
+            env.sim.stop_button()
+            self.assertFalse(env.sim.status()["cable_locked"])
+
+            # RemoteStart -> Charging, then pressing front button emits OCPPPAC:0 -> local StopTransaction
+            rstart = env.ocpp.remote_start(id_tag="BTN_TAG_01", connector_id=1)
+            self.assertTrue(rstart["ok"])
+            env.sim.wait_for(lambda s: s.get("cable_locked") is True, desc="T2S cable locked")
+            env.sim.charge()
+            tx = env.ocpp.wait_for_transaction(connector_id=1, active=True, timeout=15.0)
+            env.ocpp.wait_for_status(1, "Charging", cp_id=env.cp_id, timeout=15.0)
+
+            env.sim.stop_button()
+            tx_done = env.ocpp.wait_for_transaction(connector_id=1, active=False, timeout=15.0)
+            self.assertEqual(tx_done.transaction_id, tx.transaction_id)
+            self.assertEqual(tx_done.stop_reason, "Local")
+            env.sim.wait_for(lambda s: s.get("cable_locked") is False, desc="cable unlocked after front-button stop")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

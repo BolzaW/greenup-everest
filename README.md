@@ -265,7 +265,16 @@ ls -l /dev/ttyUSB*
   --config /opt/everest/etc/everest/config-greenup-pro-single.yaml
 ```
 
-For unattended 24/7 operation, wrap the same command in a `systemd` unit running after `mosquitto.service` and `network-online.target`.
+For unattended 24/7 operation, install the ready-to-use `systemd` unit ([`config/everest-greenup.service`](config/everest-greenup.service), bundled in `/opt/everest/etc/everest/`):
+```bash
+sudo cp /opt/everest/etc/everest/everest-greenup.service /etc/systemd/system/
+# Optional: override config file or prefix without editing the unit file
+echo 'EVEREST_CONFIG=/opt/everest/etc/everest/config-greenup-pro-single.yaml' | sudo tee /etc/default/everest-greenup
+# Adjust User= in the unit file if your Pi account is not "pi"
+sudo systemctl daemon-reload
+sudo systemctl enable --now everest-greenup.service
+journalctl -u everest-greenup.service -f
+```
 
 > [!NOTE]
 > **Using your own Raspberry Pi instead of the 059056 kit:** Because the official 059056 communication kit is a standard Raspberry Pi, you can substitute the official hardware with any off-the-shelf Raspberry Pi (such as a **Raspberry Pi Zero 2 W**, Pi 4, or any other model) using a bit of custom power/USB wiring (which is outside the scope of this project).
@@ -289,7 +298,7 @@ For unattended 24/7 operation, wrap the same command in a `systemd` unit running
 
 I only own a **Legrand Green'up Premium `0 580 01`** (single-phase 7.4 kW Type 2S, without domestic 2P+T socket or physical RFID reader), so that is the only variant validated end-to-end on real hardware so far.
 
-If you own another hardware configuration — **three-phase (11–22 kW)**, **domestic 2P+T (Schuko) socket**, **dual-point (2-side) station**, **physical RFID reader (V02 USB / V01 Wiegand-34)**, or **external MID RS485 / DLM meter** — your real-world feedback and logs are very welcome! Please open a GitHub issue to share your test results and help promote those models in the [Hardware Compatibility Matrix](docs/COMPATIBLE_HARDWARE.md).
+If you own another hardware configuration — **three-phase (11–22 kW)**, **domestic 2P+T (Schuko) socket**, **dual-point (2-side) station**, **physical RFID reader (V02 USB / V01 Wiegand-34)**, or **external MID RS485 / DLM meter** — your real-world feedback and logs are very welcome! Please open a GitHub issue using the **Hardware Compatibility Report (HIL)** template to share your test results and help promote those models in the [Hardware Compatibility Matrix](docs/COMPATIBLE_HARDWARE.md) (see also [CONTRIBUTING.md](CONTRIBUTING.md)).
 
 ---
 

@@ -1,0 +1,94 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Hardware Compatibility Report (HIL)
+description: Share real-world test results on a Legrand Green'up Premium station to help validate models in docs/COMPATIBLE_HARDWARE.md
+title: "[HIL] Legrand <REF> — <short summary>"
+labels: ["hil-report", "hardware"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for testing `greenup-everest` on real hardware!
+        Please redact any private credentials, AuthorizationKey, or serial numbers you do not wish to publish before submitting logs.
+
+  - type: input
+    id: reference
+    attributes:
+      label: Legrand Commercial Reference
+      description: 6-digit catalog reference (e.g. `0 580 02`, `0 590 12`, `0 580 15`) and/or `Reference?` handshake output.
+      placeholder: "0 580 02"
+    validations:
+      required: true
+
+  - type: input
+    id: firmware_version
+    attributes:
+      label: ATmega2560 Firmware Version
+      description: Reported by `SoftwareVersion?` during handshake (e.g. `V01.19.02`, `V01.18.01`).
+      placeholder: "V01.19.02"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: host_hardware
+    attributes:
+      label: Host Controller & OS
+      options:
+        - Legrand 059056 Kit (Raspberry Pi 3B/3B+) — Debian 13 Trixie arm64
+        - Legrand 059056 Kit (Raspberry Pi 3B/3B+) — Other OS
+        - Custom Raspberry Pi — Debian 13 Trixie arm64
+        - Custom Raspberry Pi / SBC — Other OS
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: station_features
+    attributes:
+      label: Hardware Configuration Present
+      options:
+        - label: Single-phase (1P — 3.7–7.4 kW)
+        - label: Three-phase (3P — 11–22 kW)
+        - label: Auxiliary domestic 2P+T (Schuko) socket
+        - label: Dual-point (2-side) station (2× ATmega2560)
+        - label: Physical RFID reader V02 (USB CDC `/dev/ttyACM0`)
+        - label: Physical RFID reader V01 (Wiegand-34 GPIO 17/18)
+        - label: External RS485 MID billing meter (`ModbusEMA:1`)
+        - label: External RS485 DLM grid meter (`ModbusEMA:1` + `ModbusDLMA:1`)
+
+  - type: input
+    id: ocpp_setup
+    attributes:
+      label: OCPP Version & CSMS
+      description: Which EVerest config file, OCPP version (1.6J / 2.0.1), and CSMS (e.g. EVCC, SteVe, CitrineOS, ocpp_bench.py) did you use?
+      placeholder: "config-greenup-pro-single.yaml, OCPP 1.6J, EVCC"
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: scenarios
+    attributes:
+      label: Scenarios Verified
+      options:
+        - label: Clean `FM:6` handshake (no errors, correct `Reference?` & `CCS?` detection)
+        - label: Plug-in before auth stays unlocked (`Preparing`, anti-sequestration)
+        - label: Start & stop via CSMS (`RemoteStartTransaction` / `RemoteStopTransaction` or OCPP 2.0.1 equivalent)
+        - label: Start & stop via physical RFID badge
+        - label: Dynamic current modulation (Smart Charging) + pause (`0 A` / `SuspendedEVSE`) + resume
+        - label: "`UnlockConnector` forced release"
+        - label: Meter values (MID RS485 or fallback `CCI:` energy integration)
+        - label: Auxiliary 2P+T socket supervision & T2S preemption (if applicable)
+        - label: Dual-point `right`/`left` auto-matching (if applicable)
+
+  - type: textarea
+    id: observations
+    attributes:
+      label: Observations, Issues, or Workarounds
+      description: Describe anything unexpected, quirks on this model, or notes useful for updating `docs/COMPATIBLE_HARDWARE.md`.
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Startup & Session Logs (redacted)
+      description: Paste relevant `manager` / `GreenupPremiumBSP` / `GreenupRfidReader` logs (handshake lines + one charge cycle).
+      render: text

@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+blank_issues_enabled: true
+contact_links:
+  - name: Hardware Compatibility Matrix
+    url: https://github.com/BolzaW/greenup-everest/blob/main/docs/COMPATIBLE_HARDWARE.md
+    about: Check supported Legrand Green'up Premium models and ATmega2560 firmware versions before reporting.
+  - name: HIL Test Plan (0 580 01 Reference)
+    url: https://github.com/BolzaW/greenup-everest/blob/main/docs/TEST_PLAN_HIL_058001.md
+    about: Step-by-step Hardware-in-the-Loop validation matrix you can follow on your charging station.

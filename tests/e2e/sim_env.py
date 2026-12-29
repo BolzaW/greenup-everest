@@ -646,6 +646,7 @@ class SimEnvironment:
             ocm["DatabasePath"] = os.path.join(self.workdir, "ocpp_1_6_db")
             ocm["CoreDatabasePath"] = os.path.join(self.workdir, "ocpp_2_0_1_db")
             ocm["DeviceModelDatabasePath"] = os.path.join(self.workdir, "device_model.db")
+            ocm["EverestDeviceModelDatabasePath"] = os.path.join(self.workdir, "everest_device_model.db")
             ocm["UserConfigPath"] = os.path.join(self.workdir, "ocpp_user_config.json")
             ocm["MessageLogPath"] = os.path.join(self.workdir, "ocpp_messages")
             if self.ocpp_version == "2.0.1" and dst_dm_dir is not None:

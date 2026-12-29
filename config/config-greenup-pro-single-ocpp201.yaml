@@ -95,6 +95,7 @@ active_modules:
       Mode: Only2
       DeviceModelConfigPath: ../../../../etc/everest/ocpp-201
       DeviceModelDatabasePath: /tmp/ocpp201_device_model.db
+      EverestDeviceModelDatabasePath: /tmp/ocpp201_everest_device_model.db
       CoreDatabasePath: /tmp/ocpp201
     connections:
       evse_manager:

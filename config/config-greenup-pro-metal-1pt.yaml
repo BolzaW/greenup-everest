@@ -122,7 +122,7 @@ active_modules:
     config_module:
       Mode: Only1.6
       EnableLegacyConfigMigration: true
-      ChargePointConfigPath: ocpp-16-config.json
+      ChargePointConfigPath: ../../../../etc/everest/ocpp-16-config.json
     connections:
       evse_manager:
         - module_id: evse_manager_t2s

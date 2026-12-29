@@ -82,7 +82,7 @@ cp config/config-greenup-pro-*.yaml config/ocpp-16-config.json \
 tar -C /path/to/everest-core/build-arm64/dist \
   -czf everest-greenup-trixie-arm64.tar.gz .
 scp everest-greenup-trixie-arm64.tar.gz pi@<RPI_IP>:/tmp/
-ssh pi@<RPI_IP> "sudo mkdir -p /opt/everest && sudo tar -xzf /tmp/everest-greenup-trixie-arm64.tar.gz -C /opt/everest && rm /tmp/everest-greenup-trixie-arm64.tar.gz"
+ssh pi@<RPI_IP> "sudo mkdir -p /opt/everest && sudo tar -xzf /tmp/everest-greenup-trixie-arm64.tar.gz -C /opt/everest && sudo chown -R pi:pi /opt/everest && rm /tmp/everest-greenup-trixie-arm64.tar.gz"
 ```
 
 ---
@@ -110,11 +110,7 @@ ssh pi@<RPI_IP> "sudo mkdir -p /opt/everest && sudo tar -xzf /tmp/everest-greenu
    ```json
    "CentralSystemURI": "ws://<HOST_PC_IP>:9000/GREENUP_058001"
    ```
-   And ensure `ChargePointConfigPath` in `/opt/everest/etc/everest/config-greenup-pro-single.yaml` uses the absolute path:
-   ```bash
-   sudo sed -i 's|ChargePointConfigPath: ocpp-16-config.json|ChargePointConfigPath: /opt/everest/etc/everest/ocpp-16-config.json|' \
-     /opt/everest/etc/everest/config-greenup-pro-single.yaml
-   ```
+   *(The bundled YAML configs already set `ChargePointConfigPath: ../../../../etc/everest/ocpp-16-config.json`, which resolves to `/opt/everest/etc/everest/ocpp-16-config.json`.)*
 
 4. Verify the charger USB serial adapter is detected:
    ```bash

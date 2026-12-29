@@ -4,7 +4,9 @@
 # Install:
 #   sudo cp /opt/everest/etc/everest/everest-greenup.service /etc/systemd/system/
 #   # Optional: create /etc/default/everest-greenup to override EVEREST_CONFIG or EVEREST_PREFIX
-#   # Adjust User= below if your Raspberry Pi account is not "pi" (must belong to dialout, and gpio for Wiegand-34)
+#   # Adjust User= below if your Raspberry Pi account is not "pi"
+#   # User= must own /opt/everest (for PersistentStore, EvseSecurity, and OCPPmulti SQLite DBs)
+#   # and belong to dialout (and gpio for Wiegand-34)
 #   sudo systemctl daemon-reload
 #   sudo systemctl enable --now everest-greenup.service
 

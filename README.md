@@ -225,6 +225,7 @@ sudo usermod -aG dialout "$USER"   # log out and back in to apply
 ARCHIVE=/tmp/greenup-everest-v0.1.0-trixie-arm64.tar.gz
 sudo mkdir -p /opt/everest
 sudo tar -xzf "${ARCHIVE}" -C /opt/everest
+sudo chown -R "$USER:$USER" /opt/everest
 rm "${ARCHIVE}"
 
 # Optional when using the prebuilt release archive (RPATHs use $ORIGIN), recommended for custom builds
@@ -246,7 +247,7 @@ Ready-to-use EVerest configurations are provided in [`config/`](config/) (see [d
 Key parameters to adjust before first run:
 
 1. **OCPP CSMS URL & Security**:
-   - **OCPP 1.6J**: edit `/opt/everest/etc/everest/ocpp-16-config.json` (`"CentralSystemURI"`, e.g. `"ws://<CSMS_IP>:9000/GREENUP_058001"` or `"wss://..."`) and point `"ChargePointConfigPath"` to it in your YAML config.
+   - **OCPP 1.6J**: edit `/opt/everest/etc/everest/ocpp-16-config.json` (`"CentralSystemURI"`, e.g. `"ws://<CSMS_IP>:9000/GREENUP_058001"` or `"wss://..."`); the YAML configs already resolve `ChargePointConfigPath` to `<prefix>/etc/everest/ocpp-16-config.json`.
    - **OCPP 2.0.1 / 2.1**: edit `/opt/everest/etc/everest/ocpp-201/custom/NetworkConfiguration_1.json` (`OcppCsmsUrl`), `SecurityCtrlr.json` (`Identity`, `BasicAuthPassword`, `SecurityProfile`), and `ChargingStation.json` (`SupplyPhases`: `1` for 1P, `3` for 3P) — see [docs/OCPP_201_AND_TLS.md](docs/OCPP_201_AND_TLS.md) for full OCPP 2.x and **TLS (`EvseSecurity`)** instructions.
 2. **Cable unlock behavior**:
    - In `ocpp-16-config.json`, `"StopTransactionOnEVSideDisconnect": true` and `"UnlockConnectorOnEVSideDisconnect": true` automatically stop the session and unlock the T2S cable when unplugged from the vehicle side (no re-badging required).
@@ -271,7 +272,7 @@ For unattended 24/7 operation, install the ready-to-use `systemd` unit ([`config
 sudo cp /opt/everest/etc/everest/everest-greenup.service /etc/systemd/system/
 # Optional: override config file or prefix without editing the unit file
 echo 'EVEREST_CONFIG=/opt/everest/etc/everest/config-greenup-pro-single.yaml' | sudo tee /etc/default/everest-greenup
-# Adjust User= in the unit file if your Pi account is not "pi"
+# Adjust User= in the unit file if your Pi account is not "pi" (must own /opt/everest)
 sudo systemctl daemon-reload
 sudo systemctl enable --now everest-greenup.service
 journalctl -u everest-greenup.service -f

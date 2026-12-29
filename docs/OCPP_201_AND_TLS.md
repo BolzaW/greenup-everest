@@ -21,7 +21,7 @@ For single-point stations (`0 580 01`, `0 580 02`, etc.), start from [`config/co
 > **Single-phase Smart Charging (`SupplyPhases = 1`):** Under OCPP 2.0.1 (K01.FR.49), a `ChargingSchedulePeriod` that omits `numberPhases` defaults to `3` phases, which `libocpp` filters out against `ChargingStationSupplyPhases = 1`. Ensure your CSMS sets `numberPhases: 1` for single-phase chargers (or, if a legacy CSMS always omits `numberPhases`, verify its behavior against your station profile).
 
 > [!IMPORTANT]
-> **SQLite Device Model Persistence:** On first startup, `OCPPmulti` seeds `DeviceModelDatabasePath` (e.g. `/tmp/ocpp201_device_model.db` in the example config; change to a persistent path such as `/var/lib/everest/ocpp201_device_model.db` in production) from `DeviceModelConfigPath`. If you edit `OcppCsmsUrl`, `Identity`, or `SecurityProfile` after the database already exists, delete the SQLite DB file while `manager` is stopped so initial values are re-seeded cleanly (or update them via the CSMS).
+> **SQLite Device Model Persistence:** On first startup, `OCPPmulti` seeds `DeviceModelDatabasePath` (e.g. `/tmp/ocpp201_device_model.db` in the example config; change to a persistent directory writable by the service user, such as `/var/lib/everest/ocpp201_device_model.db`, in production) from `DeviceModelConfigPath`. Always set `EverestDeviceModelDatabasePath` explicitly as well (e.g. `/var/lib/everest/ocpp201_everest_device_model.db`) so it does not write into `share/everest/modules/OCPP201/`. If you edit `OcppCsmsUrl`, `Identity`, or `SecurityProfile` after the database already exists, delete the SQLite DB file while `manager` is stopped so initial values are re-seeded cleanly (or update them via the CSMS).
 
 ### Switching `metal-1pt` or `dual` Configurations to OCPP 2.0.1
 
@@ -34,6 +34,7 @@ You can switch [`config/config-greenup-pro-metal-1pt.yaml`](../config/config-gre
       Mode: Only2
       DeviceModelConfigPath: ../../../../etc/everest/ocpp-201
       DeviceModelDatabasePath: /var/lib/everest/ocpp201_device_model.db
+      EverestDeviceModelDatabasePath: /var/lib/everest/ocpp201_everest_device_model.db
       CoreDatabasePath: /var/lib/everest/ocpp201
 ```
 

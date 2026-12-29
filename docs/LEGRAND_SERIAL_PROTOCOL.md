@@ -40,9 +40,9 @@ This document describes the **subset of the Legrand ATmega2560 serial protocol u
 | 8 | `FM?` → `FM:6` | Enforces `FM:6` **only if `FM != 6`**. **Must run before `ModbusDLMA`** because switching to `FM:6` resets `ModbusDLMA` to `0`. |
 | 9 | `BT?` → `BTNOK` | Sent **only if `disable_bluetooth` is enabled and `BT == 1`**. Because `BTNOK` triggers a factory EEPROM reset, the driver immediately re-enforces `FM:6` right after. |
 | 10 | `CCEl?` → `CCEl:32` | Unlocks any legacy EEPROM current limit **only if `CCEl < 32`**. Runs after `BTNOK`/`FM:6`. |
-| 11 | `ModbusEMA?` / `ModbusDLMA?` | Queries (and, outside `auto` mode, provisions) RS485 MID/DLM meter flags. Runs **after `FM:6`** so `ModbusDLMA` is not cleared. |
+| 11 | `ModbusEMA?` / `ModbusDLMA?` *(+ optional `ModbusB?` / `ModbusP?`)* | Queries (and, outside `auto` mode, provisions) RS485 MID/DLM meter flags and optional serial baud/parity settings. Runs **after `FM:6`** so `ModbusDLMA` is not cleared. |
 | 12 | `OCPPCTO:<ms>` | Sets the badge-to-plug authorization timeout in milliseconds (clamped from 10–300 s). |
-| 13 | `RFIDEOK` + `RFIDUMOK` | **Mandatory `FM:6` invariant** (even on stations without a physical RFID reader): delegates authorization control to the supervisor. |
+| 13 | `RFIDEOK` + `RFIDUMOK` + `OCPPPACNOK`/`OCPPPACOK` | **Mandatory `FM:6` invariant** (even on stations without a physical RFID reader): delegates authorization control to the supervisor, and configures optional front-panel button OCPP notifications in RAM (`OCPPPACNOK` by default). |
 | 14 | `T2COK` + `2PCOK` / `2PCNOK` | Enables Type 2S connector and enables/disables the auxiliary 2P+T socket according to `dom_socket_mode`. |
 | 15 | `E?`, `State?`, `PP?`, `CP?`, `DOM?` | Hot-boot state resynchronization. If `State:A`, the driver synthesizes `Preparing-T2S`, `Preparing-DOM`, or `Available` from `CP?` and `DOM?` rather than relying on `OCPPPS?`. |
 
@@ -76,8 +76,11 @@ This document describes the **subset of the Legrand ATmega2560 serial protocol u
 | `CCEl:32` | `CCEl:32` | Raises the EEPROM cap to 32 A (requires 2-digit format `XX`). **Never used for dynamic Smart Charging** to avoid EEPROM wear. |
 | `ModbusEMA?` / `ModbusEMA:<0\|1>` | `ModbusEMA:<0\|1>` | Queries or enables/disables polling of an external RS485 MID meter (fixed Modbus address `5`). Stored in EEPROM. Disabling also clears `ModbusDLMA` to `0`. |
 | `ModbusDLMA?` / `ModbusDLMA:<0\|1>` | `ModbusDLMA:<0\|1>` | Queries or enables/disables Dynamic Load Management (DLM) meter interpretation on the external RS485 meter. Stored in EEPROM. |
+| `ModbusB?` / `ModbusB:<0..8>` | `ModbusB:<0..8>` | Optional RS485 baud rate index for external MID/DLM meter (`0`=1200, `1`=2400, `2`=4800, `3`=9600, `4`=19200 default, `5`=28800, `6`=38400, `7`=57600, `8`=115200). Stored in EEPROM; only queried/written when `modbus_baud_rate != "auto"`. |
+| `ModbusP?` / `ModbusP:<0..2>` | `ModbusP:<0..2>` | Optional RS485 parity for external MID/DLM meter (`0`=none, `1`=even default, `2`=odd). Stored in EEPROM; only queried/written when `modbus_parity != "auto"`. |
 | `RFIDEOK` | `RFIDE:1` then `RFIDAF:2` | Enables supervisor-controlled RFID/session workflow. **Required invariant in `FM:6`** even without a physical reader. |
 | `RFIDUMOK` | `RFIDUM:1` | Delegates authorization decisions to the supervisor (online OCPP mode). |
+| `OCPPPACOK` / `OCPPPACNOK` | *(no reply)* | Enables or disables front-panel button OCPP notifications in RAM (`OCPPPAC:0` during an active session, `OCPPPAC:1` in idle/Preparing, plus button LED blinking while `Preparing`). Opt-in via `enable_front_button_ocpp`. |
 | `OCPPCTO:<ms>` | `OCPPCTO:<ms>` | Sets badge-to-plug connection timeout in **milliseconds** (driver clamps input to 10–300 s → `10000`–`300000` ms). |
 | `T2COK` / `T2CNOK` | `T2C:1` / `T2C:0` | Enables or inhibits the Type 2S connector. |
 | `2PCOK` / `2PCNOK` | `2PC:1` / `2PC:0` | Enables or inhibits the auxiliary domestic 2P+T (Schuko) socket. Type 2S always preempts 2P+T in hardware. |
@@ -120,6 +123,7 @@ All runtime control commands below operate **strictly in RAM** (zero EEPROM wear
 | `CCEl:<val>` in loop | Writes to EEPROM (~100 k cycle endurance). Use volatile `CC:%02d` for dynamic Smart Charging / DLM. |
 | `BTNOK` / `BTOK` unconditionally | Triggers a factory EEPROM reset; only send when `BT?` returns `1`, and immediately re-send `FM:6`. |
 | `Side:<0\|1>` in supervisor mode | Supervisor mode parses an integer ASCII code (`48` or `49`). Sending literal `0` silently falls back to `49` (`right`). |
+| `ModbusAddr:` / `ModbusSB:` | `ModbusAddr` only configures the charger's own Modbus RTU slave address (`FM:5`; external MID meter is hardcoded to address `5`). `ModbusSB:` has a stock `V01.19.02` firmware parsing bug (`substring(8)` instead of `substring(9)`), so stop bits must not be written via serial. |
 
 ---
 
@@ -136,6 +140,7 @@ All runtime control commands below operate **strictly in RAM** (zero EEPROM wear
 | `State:<A..Z>` | FSM transition | Emitted immediately on every state transition. |
 | `CC:<amps>` | Limit update | Effective charging current setpoint applied to the CP PWM signal. |
 | `OCPPStatus:<status>` | `FM:6` + `RFIDEOK` + `RFIDUMOK` | Values: `Available`, `Preparing` *(badge accepted before plug-in)*, `Preparing-T2S`, `Preparing-DOM`, `Charging`, `SuspendedEVSE`, `SuspendedEV`, `Faulted`, `Unavailable`. |
+| `OCPPPAC:<0\|1>` | `FM:6` + `RFIDEOK` + `OCPPPACOK` | Front-panel button long press while a plug is connected: `0` outside `State:A` (triggers local stop request in `greenup-everest`), `1` in `State:A` (logged only to preserve fail-closed authorization). |
 | `RFIDAF:<2\|3\|4>` | RFID state update | Asynchronous feedback (`2` = idle/cleared/timeout, `3` = reset/unlock finished, `4` = unlock inhibited). |
 | `Unlock` | Unlock complete | Emitted once the T2S lock pin has retracted successfully. |
 | `WT:<h>:<m>:<s>:CT:<h>:<m>:<s>:<EVplug\|DOMplug>:<HP_W>:<HC_W>:` | Session close | End-of-session summary ticket (waiting time, charging time, socket type, average peak/off-peak powers). |

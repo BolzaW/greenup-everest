@@ -246,6 +246,7 @@ class SimEnvironment:
         keep_workdir: bool = False,
         graceful_shutdown: Optional[bool] = None,
         extra_ocpp_config: Optional[Dict[str, Any]] = None,
+        extra_bsp_config: Optional[Dict[str, Any]] = None,
         ocpp_version: str = "1.6",
     ):
         if profile not in ("single", "metal-1pt", "dual"):
@@ -278,6 +279,7 @@ class SimEnvironment:
             else graceful_shutdown
         )
         self.extra_ocpp_config = extra_ocpp_config or {}
+        self.extra_bsp_config = extra_bsp_config or {}
 
         self.everest_dist = resolve_everest_dist()
         self.sim_bin = resolve_sim_binary()
@@ -632,6 +634,7 @@ class SimEnvironment:
                 cm["ocpp_connection_timeout_s"] = self.ocpp_connection_timeout_s
                 if self.dom_socket_mode is not None:
                     cm["dom_socket_mode"] = self.dom_socket_mode
+                cm.update(self.extra_bsp_config)
             elif mod_def.get("module") == "GreenupRfidReader":
                 cm = mod_def.setdefault("config_module", {})
                 cm["serial_port"] = os.path.join(self.tty_dir, "ttyACM0")

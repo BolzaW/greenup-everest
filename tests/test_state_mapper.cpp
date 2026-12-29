@@ -791,5 +791,37 @@ TEST(GreenupStateMapperTest, PreventsDuplicateRfidAuth1AcrossAuthAndPwmRace) {
     EXPECT_EQ(rec.commands[1].first, "CAUOK");
 }
 
+TEST(GreenupStateMapperTest, HandlesOcppFrontButtonStopAndIgnoresIdlePress) {
+    RecordedActions rec;
+    GreenupStateMapper mapper(rec.make_callbacks(), DomSocketMode::Evse);
+    auto id = make_default_identity(ChargerState::A);
+    id.dom_enabled = true;
+    mapper.on_connected(id);
+
+    // 1. In State:A (Preparing), OCPPPAC:1 must be ignored to keep FM:6 fail-closed
+    mapper.on_frame(parse_frame("OCPPStatus:Preparing-T2S"));
+    rec.clear_records();
+    mapper.on_frame(parse_frame("OCPPPAC:1"));
+    EXPECT_TRUE(rec.local_stops.empty());
+    EXPECT_TRUE(rec.commands.empty());
+
+    // 2. During an active T2S session (State:E), OCPPPAC:0 requests a local stop on BoardSupport
+    mapper.on_frame(parse_frame("State:B"));
+    mapper.on_frame(parse_frame("State:E"));
+    rec.clear_records();
+    mapper.on_frame(parse_frame("OCPPPAC:0"));
+    ASSERT_EQ(rec.local_stops.size(), 1U);
+    EXPECT_EQ(rec.local_stops[0], TargetSlot::BoardSupport);
+
+    // 3. During an active DOM session (State:H), OCPPPAC:0 requests a local stop on DomBoardSupport
+    mapper.on_frame(parse_frame("State:A"));
+    mapper.on_frame(parse_frame("State:F"));
+    mapper.on_frame(parse_frame("State:H"));
+    rec.clear_records();
+    mapper.on_frame(parse_frame("OCPPPAC:0"));
+    ASSERT_EQ(rec.local_stops.size(), 1U);
+    EXPECT_EQ(rec.local_stops[0], TargetSlot::DomBoardSupport);
+}
+
 } // namespace
 } // namespace greenup::test

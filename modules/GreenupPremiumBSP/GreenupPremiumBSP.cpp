@@ -184,7 +184,10 @@ void GreenupPremiumBSP::init() {
     ctrl_cfg.dom_socket_mode = dom_mode_;
     ctrl_cfg.ocpp_connection_timeout_s = config.ocpp_connection_timeout_s;
     ctrl_cfg.disable_bluetooth = config.disable_bluetooth;
+    ctrl_cfg.enable_front_button_ocpp = config.enable_front_button_ocpp;
     ctrl_cfg.modbus_meter_mode = greenup::parse_modbus_meter_mode(config.modbus_meter_mode);
+    ctrl_cfg.modbus_baud_rate = greenup::parse_modbus_baud_rate(config.modbus_baud_rate);
+    ctrl_cfg.modbus_parity = greenup::parse_modbus_parity(config.modbus_parity);
 
     greenup::ControllerCallbacks ctrl_cbs{};
     ctrl_cbs.on_connected = [this](const greenup::ChargerIdentity& id) {

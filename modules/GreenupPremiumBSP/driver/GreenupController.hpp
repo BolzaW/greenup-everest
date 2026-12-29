@@ -40,7 +40,10 @@ struct ControllerConfig {
     DomSocketMode dom_socket_mode{DomSocketMode::Disabled};
     int ocpp_connection_timeout_s{30};
     bool disable_bluetooth{true};
+    bool enable_front_button_ocpp{false};
     ModbusMeterMode modbus_meter_mode{ModbusMeterMode::Auto};
+    ModbusBaudRate modbus_baud_rate{ModbusBaudRate::Auto};
+    ModbusParity modbus_parity{ModbusParity::Auto};
 
     // Timing parameters (overridable in unit tests for fast deterministic execution)
     int command_timeout_ms{500};
@@ -65,10 +68,13 @@ struct ChargerIdentity {
     bool three_phase{false};
     bool modbus_ema{false};
     bool modbus_dlma{false};
+    int modbus_baud_index{-1};
+    int modbus_parity{-1};
     bool bluetooth_enabled{false};
     int functioning_mode{0};
     bool rfid_enabled{false};
     bool rfid_usage_mode{false};
+    bool ocpp_front_button_enabled{false};
     bool t2s_enabled{false};
     bool dom_enabled{false};
 

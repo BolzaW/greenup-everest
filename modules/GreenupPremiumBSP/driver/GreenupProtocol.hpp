@@ -64,6 +64,28 @@ enum class ModbusMeterMode : uint8_t {
     DlmMeter = 3, ///< Enforce `ModbusEMA:1` + `ModbusDLMA:1` (grid DLM)
 };
 
+/// Optional RS485 baud rate index for ATmega `ModbusB` (`Auto` leaves EEPROM untouched).
+enum class ModbusBaudRate : int8_t {
+    Auto = -1,
+    Baud1200 = 0,
+    Baud2400 = 1,
+    Baud4800 = 2,
+    Baud9600 = 3,
+    Baud19200 = 4,
+    Baud28800 = 5,
+    Baud38400 = 6,
+    Baud57600 = 7,
+    Baud115200 = 8,
+};
+
+/// Optional RS485 parity mode for ATmega `ModbusP` (`Auto` leaves EEPROM untouched).
+enum class ModbusParity : int8_t {
+    Auto = -1,
+    None = 0,
+    Even = 1,
+    Odd = 2,
+};
+
 /// Domestic 2P+T socket handling mode.
 enum class DomSocketMode : uint8_t {
     Disabled = 0,  ///< Enforce `2PCNOK`
@@ -183,8 +205,11 @@ enum class FrameType : uint8_t {
     FunctioningMode,
     BluetoothEnabled,
     OcppConnectionTimeout,
+    OcppFrontButton,
     ModbusExternalMeter,
     ModbusDlmMeter,
+    ModbusBaudIndex,
+    ModbusParityMode,
     ControlPilotVoltage,
     ProximityPilotAmpacity,
     DomesticSocketState,
@@ -235,12 +260,16 @@ inline constexpr std::string_view kEepromCurrentLimitQuery = "CCEl?";
 inline constexpr std::string_view kEepromCurrentLimitUnlock = "CCEl:32";
 inline constexpr std::string_view kModbusEmaQuery = "ModbusEMA?";
 inline constexpr std::string_view kModbusDlmaQuery = "ModbusDLMA?";
+inline constexpr std::string_view kModbusBaudQuery = "ModbusB?";
+inline constexpr std::string_view kModbusParityQuery = "ModbusP?";
 inline constexpr std::string_view kFunctioningModeQuery = "FM?";
 inline constexpr std::string_view kFunctioningModeOcpp = "FM:6";
 inline constexpr std::string_view kBluetoothQuery = "BT?";
 inline constexpr std::string_view kBluetoothDisable = "BTNOK";
 inline constexpr std::string_view kRfidEnableOk = "RFIDEOK";
 inline constexpr std::string_view kRfidUsageModeOk = "RFIDUMOK";
+inline constexpr std::string_view kOcppPacOk = "OCPPPACOK";
+inline constexpr std::string_view kOcppPacNok = "OCPPPACNOK";
 inline constexpr std::string_view kT2sEnableOk = "T2COK";
 inline constexpr std::string_view kT2sDisable = "T2CNOK";
 inline constexpr std::string_view kDomEnableOk = "2PCOK";
@@ -271,6 +300,12 @@ TargetSideFilter parse_target_side_filter(std::string_view value);
 
 /// Parses a config string (`"auto"`, `"disabled"`, `"mid_meter"`, `"dlm_meter"`).
 ModbusMeterMode parse_modbus_meter_mode(std::string_view value);
+
+/// Parses a config string (`"auto"`, `"1200"`, `"2400"`, ..., `"115200"`).
+ModbusBaudRate parse_modbus_baud_rate(std::string_view value);
+
+/// Parses a config string (`"auto"`, `"none"`, `"even"`, `"odd"`).
+ModbusParity parse_modbus_parity(std::string_view value);
 
 /// Parses a config string (`"disabled"`, `"evse"`, `"unmanaged"`).
 DomSocketMode parse_dom_socket_mode(std::string_view value);
@@ -311,5 +346,11 @@ std::string format_modbus_ema(bool enabled);
 
 /// Formats `ModbusDLMA:<0|1>`.
 std::string format_modbus_dlma(bool enabled);
+
+/// Formats `ModbusB:<0..8>` (returns empty string for `Auto`).
+std::string format_modbus_baud_index(ModbusBaudRate baud);
+
+/// Formats `ModbusP:<0..2>` (returns empty string for `Auto`).
+std::string format_modbus_parity(ModbusParity parity);
 
 } // namespace greenup

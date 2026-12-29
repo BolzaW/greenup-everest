@@ -186,9 +186,10 @@ jobs:
           find stage/lib -maxdepth 1 -type f -name '*.a' -delete
           find stage/lib -type d -empty -delete
 
-          # Ship ready-to-use Green'up configurations (OCPP 1.6J & 2.0.1) and documentation
+          # Ship ready-to-use Green'up configurations (OCPP 1.6J & 2.0.1), systemd unit, and documentation
           cp greenup-everest/config/config-greenup-pro-*.yaml \
             greenup-everest/config/ocpp-16-config.json \
+            greenup-everest/config/everest-greenup.service \
             stage/etc/everest/
 
           mkdir -p stage/etc/everest/ocpp-201/custom

@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: Apache-2.0
+# Ready-to-use systemd service unit for greenup-everest on the Legrand 059056 kit (Raspberry Pi).
+#
+# Install:
+#   sudo cp /opt/everest/etc/everest/everest-greenup.service /etc/systemd/system/
+#   # Optional: create /etc/default/everest-greenup to override EVEREST_CONFIG or EVEREST_PREFIX
+#   # Adjust User= below if your Raspberry Pi account is not "pi" (must belong to dialout, and gpio for Wiegand-34)
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now everest-greenup.service
+
+[Unit]
+Description=EVerest EV Charger Controller (greenup-everest)
+Documentation=https://github.com/BolzaW/greenup-everest
+After=network-online.target mosquitto.service
+Wants=network-online.target
+Requires=mosquitto.service
+
+[Service]
+Type=simple
+User=pi
+SupplementaryGroups=dialout gpio
+Environment=EVEREST_PREFIX=/opt/everest
+Environment=EVEREST_CONFIG=/opt/everest/etc/everest/config-greenup-pro-single.yaml
+EnvironmentFile=-/etc/default/everest-greenup
+WorkingDirectory=/opt/everest
+ExecStart=/opt/everest/bin/manager --prefix ${EVEREST_PREFIX} --config ${EVEREST_CONFIG}
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=15
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=everest-greenup
+
+[Install]
+WantedBy=multi-user.target

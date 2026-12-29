@@ -253,6 +253,52 @@ ModbusMeterMode parse_modbus_meter_mode(std::string_view value) {
     return ModbusMeterMode::Auto;
 }
 
+ModbusBaudRate parse_modbus_baud_rate(std::string_view value) {
+    value = trim_ascii(value);
+    if (value == "1200") {
+        return ModbusBaudRate::Baud1200;
+    }
+    if (value == "2400") {
+        return ModbusBaudRate::Baud2400;
+    }
+    if (value == "4800") {
+        return ModbusBaudRate::Baud4800;
+    }
+    if (value == "9600") {
+        return ModbusBaudRate::Baud9600;
+    }
+    if (value == "19200") {
+        return ModbusBaudRate::Baud19200;
+    }
+    if (value == "28800") {
+        return ModbusBaudRate::Baud28800;
+    }
+    if (value == "38400") {
+        return ModbusBaudRate::Baud38400;
+    }
+    if (value == "57600") {
+        return ModbusBaudRate::Baud57600;
+    }
+    if (value == "115200") {
+        return ModbusBaudRate::Baud115200;
+    }
+    return ModbusBaudRate::Auto;
+}
+
+ModbusParity parse_modbus_parity(std::string_view value) {
+    value = trim_ascii(value);
+    if (value == "none") {
+        return ModbusParity::None;
+    }
+    if (value == "even") {
+        return ModbusParity::Even;
+    }
+    if (value == "odd") {
+        return ModbusParity::Odd;
+    }
+    return ModbusParity::Auto;
+}
+
 DomSocketMode parse_dom_socket_mode(std::string_view value) {
     value = trim_ascii(value);
     if (value == "evse") {
@@ -672,6 +718,15 @@ ParsedFrame parse_frame(std::string_view raw_line) {
         }
         return frame;
     }
+    if (key == "OCPPPAC") {
+        int v = 0;
+        if (parse_int(val, v)) {
+            frame.type = FrameType::OcppFrontButton;
+            frame.int_value = v;
+            frame.bool_value = (v != 0);
+        }
+        return frame;
+    }
     if (key == "ModbusEMA") {
         int v = 0;
         if (parse_int(val, v)) {
@@ -687,6 +742,22 @@ ParsedFrame parse_frame(std::string_view raw_line) {
             frame.type = FrameType::ModbusDlmMeter;
             frame.int_value = v;
             frame.bool_value = (v != 0);
+        }
+        return frame;
+    }
+    if (key == "ModbusB") {
+        int v = 0;
+        if (parse_int(val, v)) {
+            frame.type = FrameType::ModbusBaudIndex;
+            frame.int_value = v;
+        }
+        return frame;
+    }
+    if (key == "ModbusP") {
+        int v = 0;
+        if (parse_int(val, v)) {
+            frame.type = FrameType::ModbusParityMode;
+            frame.int_value = v;
         }
         return frame;
     }
@@ -778,6 +849,20 @@ std::string format_modbus_ema(bool enabled) {
 
 std::string format_modbus_dlma(bool enabled) {
     return enabled ? "ModbusDLMA:1" : "ModbusDLMA:0";
+}
+
+std::string format_modbus_baud_index(ModbusBaudRate baud) {
+    if (baud == ModbusBaudRate::Auto) {
+        return {};
+    }
+    return "ModbusB:" + std::to_string(static_cast<int>(baud));
+}
+
+std::string format_modbus_parity(ModbusParity parity) {
+    if (parity == ModbusParity::Auto) {
+        return {};
+    }
+    return "ModbusP:" + std::to_string(static_cast<int>(parity));
 }
 
 } // namespace greenup

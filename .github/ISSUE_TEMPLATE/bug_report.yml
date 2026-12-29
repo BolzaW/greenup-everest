@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Bug Report
+description: Report a bug in GreenupPremiumBSP, GreenupRfidReader, configs, simulator, or build/packaging
+title: "[Bug] <short description>"
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the issue and what you expected to happen instead.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: environment
+    attributes:
+      label: Environment
+      options:
+        - Real hardware (Legrand 059056 kit / Raspberry Pi)
+        - Simulation (greenup-fm6-sim + EVerest)
+        - Build / CI / Packaging
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: greenup-everest & everest-core Version
+      description: Release tag (e.g. `v0.1.0`) or git commit SHA, plus `BUILD_INFO.txt` if using a prebuilt bundle.
+      placeholder: "v0.1.0 (trixie-arm64 release archive)"
+    validations:
+      required: true
+
+  - type: input
+    id: hardware
+    attributes:
+      label: Charger Reference & Firmware (if on real hardware)
+      placeholder: "0 580 01, V01.19.02"
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Start manager with config-...
+        2. Plug vehicle...
+        3. Observe...
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs & Configuration (redacted)
+      description: Attach relevant logs and non-default configuration values (redact any passwords or AuthorizationKey).
+      render: text

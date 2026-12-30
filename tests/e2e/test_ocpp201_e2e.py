@@ -59,7 +59,7 @@ class Ocpp201E2ETest(unittest.TestCase):
             )
             self.assertTrue(p10["ok"])
             self.assertEqual(p10["payload"]["status"], "Accepted")
-            env.sim.wait_for(lambda s: s.get("cc") == 10, desc="OCPP 2.0.1 10A current limit", timeout=15.0)
+            env.sim.wait_for(lambda s: s.get("cc") == 10, desc="OCPP 2.0.1 10A current limit", timeout=30.0)
 
             p0 = env.ocpp.set_charging_profile(
                 limit=0.0, connector_id=1, unit="A", charging_profile_id=102, stack_level=1, number_phases=1

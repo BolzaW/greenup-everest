@@ -96,10 +96,10 @@ class Hil058001MatrixE2ETest(unittest.TestCase):
             mv_msg = env.ocpp.wait_for_message("MeterValues", timeout=15.0)
             self.assertGreaterEqual(len(mv_msg["payload"].get("meterValue", [])), 1)
 
-            # D1: SmartCharging 8 A -> CC:08 (zero-padded!)
+            # D1: SmartCharging 8 A -> CC:08 (zero-padded; stepped down safely via smart_charging_ramp_step_ms)
             prof8 = env.ocpp.set_charging_profile(limit=8.0, connector_id=1, unit="A", transaction_id=tx1.transaction_id)
             self.assertEqual(prof8["payload"]["status"], "Accepted")
-            snap_8a = env.sim.wait_for(lambda s: s.get("cc") == 8, desc="CC:08 applied")
+            snap_8a = env.sim.wait_for(lambda s: s.get("cc") == 8, desc="CC:08 applied", timeout=30.0)
             self.assertEqual(snap_8a["ccel"], 32)  # EEPROM CCEl untouched
 
             # D2: SmartCharging 0 A -> pause CAUNOK -> SuspendedEVSE (contactor open, cable stays locked)

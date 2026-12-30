@@ -715,5 +715,119 @@ TEST(GreenupHandshakeFm6Test, ProvisionsOcppFrontButtonAndOptionalRs485WithZeroU
     }
 }
 
+TEST(GreenupHandshakeFm6Test, SmartChargingStepDownRampStaysBelowOvercurrentMargin) {
+    greenup::sim::BoardConfig sim_cfg{};
+    sim_cfg.initial_fm = 6;
+    sim_cfg.ccs = 32;
+    sim_cfg.ccel = 32;
+
+    SimBoardFixture sim(sim_cfg);
+    ASSERT_TRUE(sim.start());
+
+    auto cfg = make_fast_config(sim.port_path());
+    cfg.smart_charging_ramp_step_ms = 25;
+
+    GreenupController ctrl(cfg, {});
+    ctrl.start();
+    ASSERT_TRUE(wait_until([&]() { return ctrl.is_connected(); }));
+
+    // Enter active T2S charging (State:E) at 32 A
+    sim.engine().plug_t2s(32);
+    ASSERT_TRUE(ctrl.send_rfid_remote_start());
+    ASSERT_TRUE(wait_until([&]() { return sim.snapshot().state == ChargerState::B; }));
+    ASSERT_TRUE(ctrl.set_current_limit(32));
+    ASSERT_TRUE(ctrl.set_charge_authorization(true));
+    sim.engine().ev_request_charge();
+    ASSERT_TRUE(wait_until([&]() { return sim.snapshot().state == ChargerState::E && sim.snapshot().cc == 32; }));
+
+    const size_t cmds_before = sim.snapshot().rx_commands.size();
+
+    // Abrupt Smart Charging drop: 32 A -> 8 A while charging -> must ramp down in safe steps (prev <= 1.2 * next)
+    ASSERT_TRUE(ctrl.set_current_limit(8));
+    ASSERT_TRUE(wait_until([&]() { return sim.snapshot().cc == 8; }, 2000));
+
+    const auto cmds = sim.snapshot().rx_commands;
+    std::vector<int> cc_steps;
+    for (size_t i = cmds_before; i < cmds.size(); ++i) {
+        if (cmds[i].rfind("CC:", 0) == 0) {
+            cc_steps.push_back(std::atoi(cmds[i].c_str() + 3));
+        }
+    }
+    ASSERT_GE(cc_steps.size(), 5U);
+    EXPECT_EQ(cc_steps.back(), 8);
+    int prev = 32;
+    for (int step : cc_steps) {
+        EXPECT_LT(step, prev);
+        EXPECT_LE(static_cast<double>(prev), static_cast<double>(step) * 1.20 + 1e-6)
+            << "Step-down jump " << prev << " -> " << step << " exceeds 1.2x overcurrent margin";
+        prev = step;
+    }
+
+    // Ramp UP (8 A -> 32 A) must apply immediately in a single CC:32 command
+    const size_t cmds_before_up = sim.snapshot().rx_commands.size();
+    ASSERT_TRUE(ctrl.set_current_limit(32));
+    ASSERT_TRUE(wait_until([&]() { return sim.snapshot().cc == 32; }, 1000));
+    const auto cmds_after_up = sim.snapshot().rx_commands;
+    int up_count = 0;
+    for (size_t i = cmds_before_up; i < cmds_after_up.size(); ++i) {
+        if (cmds_after_up[i].rfind("CC:", 0) == 0) {
+            ++up_count;
+            EXPECT_EQ(cmds_after_up[i], "CC:32");
+        }
+    }
+    EXPECT_EQ(up_count, 1);
+
+    ctrl.stop();
+    sim.stop();
+}
+
+TEST(GreenupHandshakeFm6Test, StateRAutoResetRecoversLatchedOvercurrentAndSkipsAutoClearAndStateS) {
+    greenup::sim::BoardConfig sim_cfg{};
+    sim_cfg.initial_fm = 6;
+
+    SimBoardFixture sim(sim_cfg);
+    ASSERT_TRUE(sim.start());
+
+    std::atomic<int> connect_count{0};
+    ControllerCallbacks cbs{};
+    cbs.on_connected = [&](const ChargerIdentity&) { ++connect_count; };
+
+    auto cfg = make_fast_config(sim.port_path());
+    cfg.state_r_auto_reset_delay_ms = 80;
+    cfg.state_r_max_auto_resets = 2;
+
+    GreenupController ctrl(cfg, cbs);
+    ctrl.start();
+    ASSERT_TRUE(wait_until([&]() { return connect_count.load() == 1; }));
+
+    // 1. E:0009 (diode fault in State:R while plugged) auto-clears on cable unplug -> must NOT trigger Reset
+    sim.engine().plug_t2s(32);
+    sim.engine().inject_fault(9, ChargerState::R);
+    std::this_thread::sleep_for(std::chrono::milliseconds(160));
+    EXPECT_EQ(connect_count.load(), 1);
+    EXPECT_EQ(sim.snapshot().state, ChargerState::R);
+    sim.engine().unplug_t2s();
+    ASSERT_TRUE(wait_until([&]() { return sim.snapshot().state == ChargerState::A; }));
+
+    // 2. E:0015 (6mA RCD fault in State:S) is critical -> must NEVER trigger Reset
+    sim.engine().inject_fault(15, ChargerState::S);
+    std::this_thread::sleep_for(std::chrono::milliseconds(160));
+    EXPECT_EQ(connect_count.load(), 1);
+    EXPECT_EQ(sim.snapshot().state, ChargerState::S);
+    sim.engine().clear_fault();
+    ASSERT_TRUE(wait_until([&]() { return sim.snapshot().state == ChargerState::A; }));
+
+    // 3. E:0010 (overcurrent in State:R) latches in FM:6 -> must trigger Reset and reconnect to State:A
+    sim.engine().inject_fault(10, ChargerState::R);
+    ASSERT_TRUE(
+        wait_until([&]() { return connect_count.load() >= 2 && sim.snapshot().state == ChargerState::A; }, 3000));
+    const auto cmds = sim.snapshot().rx_commands;
+    EXPECT_NE(std::find(cmds.begin(), cmds.end(), "Reset"), cmds.end());
+    EXPECT_EQ(sim.snapshot().error_code, 0);
+
+    ctrl.stop();
+    sim.stop();
+}
+
 } // namespace
 } // namespace greenup::test

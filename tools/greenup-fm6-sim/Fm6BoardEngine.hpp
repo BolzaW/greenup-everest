@@ -46,6 +46,8 @@ struct BoardConfig {
     bool initial_dom_present{false};
     double nominal_voltage_v{230.0};
     double car_limit_a{32.0};                  ///< Simulated EV onboard charger max draw per phase
+    double car_tau_s{0.0};                     ///< Optional EV OBC ramp-down time constant in seconds (0 = instant)
+    bool car_single_phase{false};              ///< Simulate a 1-phase EV plugged on a 3-phase charger
     double grid_base_load_a[3]{8.5, 4.0, 3.2}; ///< Background building load for DLMCI when modbus_dlma=1
     int ocppcto_ms{30000};
     int ramp_w_ms{50}; ///< State:W ramp duration (50 ms fast mode, 6100 ms real FW)
@@ -133,6 +135,7 @@ public:
     void plug_dom();
     void unplug_dom();
     void set_car_limit_a(double amps);
+    void set_forced_draw_a(std::optional<double> amps); ///< Override drawn current (e.g. overcurrent fault tests)
     void press_stop_button();
     void inject_fault(int code, std::optional<ChargerState> target_state = std::nullopt);
     void clear_fault();
@@ -154,10 +157,11 @@ private:
     void close_dom_contactor_locked(std::chrono::steady_clock::time_point now);
     void recompute_cc_locked(bool emit_cc);
     void update_currents_and_energy_locked(double dt_s);
+    void check_overcurrent_1s_locked(std::chrono::steady_clock::time_point now);
     void emit_telemetry_locked();
     void emit_session_summary_locked(bool is_domestic, std::chrono::steady_clock::time_point now);
     void emit_line_locked(const std::string& line);
-    void handle_query_locked(const std::string& q);
+    void handle_query_locked(const std::string& q, std::chrono::steady_clock::time_point now);
     void reset_badge_locked();
     void trigger_fault_locked(ChargerState fault_state, int code);
     void complete_state_w_locked(std::chrono::steady_clock::time_point now);
@@ -229,6 +233,9 @@ private:
     std::chrono::steady_clock::time_point session_start_ts_{};
     double session_last_power_w_{0.0};
     int error_code_{0};
+    bool auto_clear_state_r_{false};
+    int overcurrent_sec_count_{0};
+    bool single_phase_detected_{true};
     std::string last_ocpp_status_;
 
     // Transient State:W ramp tracking
@@ -246,6 +253,7 @@ private:
 
     // Physics / telemetry state
     double car_limit_a_{32.0};
+    std::optional<double> forced_draw_a_;
     double cci_[3]{0.0, 0.0, 0.0};
     double dlmci_[3]{0.0, 0.0, 0.0};
     double energy_wh_{0.0};

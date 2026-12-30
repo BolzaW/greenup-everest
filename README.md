@@ -88,7 +88,7 @@ It provides two native EVerest C++17 modules:
 - **`tools/ocpp_bench.py`** — Interactive **OCPP 1.6J / 2.0.1 CSMS test bench** written in pure Python stdlib (zero `pip` dependencies, runs on Linux/WSL and Windows). Supports `remote_start`, `remote_stop`, `limit`, `unlock`, `availability`, `trigger`, `reset`, `auth_tag`, `--protocol ocpp2.0.1`, and full JSON frame logging.
 - **`scripts/run_sim_env.sh`** — One-command launcher that spins up Mosquitto, `greenup-fm6-sim`, `everest-core` (`manager`), and `ocpp_bench.py` in an isolated workspace.
 - **Automated tests**:
-  - **59 C++ unit & PTY integration tests** (`tests/`, GoogleTest + `ctest`) covering protocol parsing, `FM:6` handshake, state machine, MID/fallback energy integration, RFID USB/Wiegand decoding, and the 5-scenario regression matrix, plus `OcppBenchTest` for the OCPP 1.6J / 2.0.1 test bench.
+  - **64 C++ unit & PTY integration tests** (`tests/`, GoogleTest + `ctest`) covering protocol parsing, `FM:6` handshake, state machine, MID/fallback energy integration, RFID USB/Wiegand decoding, and the 5-scenario regression matrix, plus `OcppBenchTest` for the OCPP 1.6J / 2.0.1 test bench.
   - **Full-stack E2E tests** (`tests/e2e/`) exercising real `everest-core` + `OCPPmulti` (both **OCPP 1.6J** and **OCPP 2.0.1**) + `EvseManager` + `Auth` + `EnergyManager` + `GreenupPremiumBSP` + `GreenupRfidReader` against `greenup-fm6-sim` and `ocpp_bench.py`.
 - **HIL validation**: Validated **14 / 14** on a real Legrand Green'up Premium `0 580 01` with a **059056 communication kit** (Raspberry Pi 3B+) running Debian 13 Trixie 64-bit — see [docs/TEST_PLAN_HIL_058001.md](docs/TEST_PLAN_HIL_058001.md) and archived logs in [docs/logs/hil_058001_2026-12-22.txt](docs/logs/hil_058001_2026-12-22.txt).
 

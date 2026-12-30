@@ -65,10 +65,10 @@ class RfidAndDomesticE2ETest(unittest.TestCase):
             env.ocpp.wait_for_status(1, "Available", cp_id=env.cp_id, timeout=15.0)
 
     def test_domestic_2pt_charge_and_t2s_hardware_preemption(self):
-        """Model 058011 (metal-1pt): DOM 2P+T connector 2 remote start/stop + hardware T2S preemption."""
+        """Model 058012 (metal-1pt): DOM 2P+T connector 2 remote start/stop + hardware T2S preemption."""
         with SimEnvironment(
             profile="metal-1pt",
-            model="058011",
+            model="058012",
             no_rfid=False,
             dom_socket_mode="evse",
             extra_ocpp_config={"Core": {"MeterValueSampleInterval": 2}},

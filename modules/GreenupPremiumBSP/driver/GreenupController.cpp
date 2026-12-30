@@ -478,12 +478,16 @@ bool GreenupController::probe_and_handshake_port(const std::string& port, Charge
         return false;
     }
 
-    // Step 10: CCEl? -> unlock to 32A ONLY if < 32 (zero unnecessary EEPROM writes; runs after BTNOK/FM:6)
+    // Step 10: CCEl? -> unlock to the board hardware rating (CCS, clamped [8, 32]) ONLY if < target
+    // (avoids EEPROM wear ping-pong on 20A models and DIP-limited boards that clamp CCEl <= CCS on reboot;
+    // runs after BTNOK/FM:6).
     if (auto ccel = query_during_handshake(cmd::kEepromCurrentLimitQuery, FrameType::EepromCurrentLimit, tmo, disc)) {
-        if (ccel->int_value < 32) {
-            log(LogLevel::Info,
-                "Unlocking legacy EEPROM current limit CCEl=" + std::to_string(ccel->int_value) + "A -> 32A");
-            query_during_handshake(cmd::kEepromCurrentLimitUnlock, FrameType::EepromCurrentLimit, tmo, disc);
+        const int target_ccel_a = std::clamp(out_identity.hardware_max_current_A, 8, 32);
+        if (ccel->int_value < target_ccel_a) {
+            const std::string ccel_cmd = format_eeprom_current_limit(target_ccel_a);
+            log(LogLevel::Info, "Unlocking legacy EEPROM current limit CCEl=" + std::to_string(ccel->int_value) +
+                                    "A -> " + std::to_string(target_ccel_a) + "A");
+            query_during_handshake(ccel_cmd, FrameType::EepromCurrentLimit, tmo, disc);
             if (disc) {
                 return false;
             }
@@ -661,6 +665,10 @@ bool GreenupController::probe_and_handshake_port(const std::string& port, Charge
 void GreenupController::run_connected_loop() {
     auto last_rx = std::chrono::steady_clock::now();
     auto last_ping = std::chrono::steady_clock::now();
+    // Minimum spacing between back-to-back queued TX commands so the ATmega2560 Serial1 parser
+    // processes each CR-terminated line without coalescing bursts (e.g. RFIDA + RFIDId + CC + CAUOK).
+    constexpr int kMinTxSpacingMs = 80;
+    auto last_tx_at = std::chrono::steady_clock::now() - std::chrono::milliseconds(kMinTxSpacingMs);
     constexpr int kCpPollIntervalMs = 500;
     auto last_cp_poll = std::chrono::steady_clock::now() - std::chrono::milliseconds(kCpPollIntervalMs);
     const auto id_snapshot = identity();
@@ -680,8 +688,9 @@ void GreenupController::run_connected_loop() {
     std::chrono::steady_clock::time_point active_sync_deadline{};
 
     while (!stop_requested_.load()) {
-        // 1. Drain outbound TX queue (if no sync command is awaiting a reply)
-        if (!active_sync.has_value()) {
+        // 1. Drain outbound TX queue (if no sync command is awaiting a reply and spacing elapsed)
+        if (!active_sync.has_value() &&
+            std::chrono::steady_clock::now() - last_tx_at >= std::chrono::milliseconds(kMinTxSpacingMs)) {
             std::optional<QueuedCommand> next_cmd;
             {
                 std::lock_guard<std::mutex> lock(queue_mutex_);
@@ -727,6 +736,7 @@ void GreenupController::run_connected_loop() {
                     }
                     return;
                 }
+                last_tx_at = std::chrono::steady_clock::now();
                 if (next_cmd->promise && next_cmd->expected_reply.has_value()) {
                     active_sync_deadline =
                         std::chrono::steady_clock::now() + std::chrono::milliseconds(next_cmd->timeout_ms);

@@ -708,4 +708,24 @@ TEST(Fm6SimulatorEngineTest, Fm6BootAuthBugSingleWtInStateKAndAutoClearE0001AndS
     EXPECT_TRUE(has_line(tx, "State:A"));
 }
 
+TEST(Fm6SimulatorEngineTest, RebootClampsCcelDownToCcs) {
+    greenup::sim::BoardConfig cfg{};
+    cfg.reference = "058000";
+    cfg.initial_fm = 6;
+    cfg.ccs = 20;
+    cfg.ccel = 32; // exceeds hardware rating -> must be clamped to 20 on boot
+    greenup::sim::Fm6BoardEngine engine(cfg);
+    EXPECT_EQ(engine.snapshot().ccel, 20);
+    EXPECT_EQ(engine.snapshot().eeprom_writes, 1);
+
+    // Simulating a host sending CCEl:32 on a 20A board followed by reboot -> clamped back to 20 with an EEPROM write
+    engine.process_command("RaspberryPiModeOK");
+    engine.process_command("CCEl:32");
+    EXPECT_EQ(engine.snapshot().ccel, 32);
+    const int writes_before = engine.snapshot().eeprom_writes;
+    engine.reboot();
+    EXPECT_EQ(engine.snapshot().ccel, 20);
+    EXPECT_EQ(engine.snapshot().eeprom_writes, writes_before + 1);
+}
+
 } // namespace

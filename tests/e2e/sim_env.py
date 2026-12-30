@@ -85,6 +85,10 @@ def resolve_mosquitto_binary() -> str:
     )
 
 
+def is_hil_real_timings_enabled() -> bool:
+    return os.environ.get("GREENUP_HIL_REAL_TIMINGS", "0") in ("1", "true", "TRUE")
+
+
 class SimBoardClient:
     """Synchronous JSON-line client talking to `greenup-fm6-sim` Unix control socket."""
 
@@ -179,7 +183,8 @@ class SimBoardClient:
         timeout: float = 10.0,
         desc: str = "board condition",
     ) -> Dict[str, Any]:
-        deadline = time.monotonic() + timeout
+        eff_timeout = max(timeout, 25.0) if is_hil_real_timings_enabled() else timeout
+        deadline = time.monotonic() + eff_timeout
         last: Dict[str, Any] = {}
         while time.monotonic() < deadline:
             last = self.status(side=side)
@@ -242,7 +247,7 @@ class SimEnvironment:
         modbus_meter_mode: str = "auto",
         dom_socket_mode: Optional[str] = None,
         ocpp_connection_timeout_s: int = 30,
-        fast_timings: bool = True,
+        fast_timings: Optional[bool] = None,
         keep_workdir: bool = False,
         graceful_shutdown: Optional[bool] = None,
         extra_ocpp_config: Optional[Dict[str, Any]] = None,
@@ -271,7 +276,7 @@ class SimEnvironment:
         self.modbus_meter_mode = modbus_meter_mode
         self.dom_socket_mode = dom_socket_mode
         self.ocpp_connection_timeout_s = ocpp_connection_timeout_s
-        self.fast_timings = fast_timings
+        self.fast_timings = (not is_hil_real_timings_enabled()) if fast_timings is None else fast_timings
         self.keep_workdir = keep_workdir
         self.graceful_shutdown = (
             (os.environ.get("EVEREST_GRACEFUL_SHUTDOWN", "0") in ("1", "true", "TRUE"))
@@ -341,9 +346,10 @@ class SimEnvironment:
             self._start_everest()
 
             if wait_boot:
-                self.ocpp.wait_for_connected(cp_id=self.cp_id, timeout=timeout)
-                self.ocpp.wait_for_message("BootNotification", timeout=timeout)
-                self.ocpp.wait_for_status(1, "Available", cp_id=self.cp_id, timeout=timeout)
+                boot_tmo = max(timeout, 40.0) if not self.fast_timings else timeout
+                self.ocpp.wait_for_connected(cp_id=self.cp_id, timeout=boot_tmo)
+                self.ocpp.wait_for_message("BootNotification", timeout=boot_tmo)
+                self.ocpp.wait_for_status(1, "Available", cp_id=self.cp_id, timeout=boot_tmo)
         except Exception:
             ev_log = self.everest_log_path()
             if os.path.exists(ev_log):
@@ -396,8 +402,9 @@ class SimEnvironment:
         self._everest_log = None
         self._start_everest()
         if wait_boot and self.ocpp is not None:
-            self.ocpp.wait_for_message("BootNotification", min_seq=prev_seq, timeout=timeout)
-            self.ocpp.wait_for_status(1, "Available", cp_id=self.cp_id, timeout=timeout)
+            boot_tmo = max(timeout, 40.0) if not self.fast_timings else timeout
+            self.ocpp.wait_for_message("BootNotification", min_seq=prev_seq, timeout=boot_tmo)
+            self.ocpp.wait_for_status(1, "Available", cp_id=self.cp_id, timeout=boot_tmo)
 
     def everest_log_path(self) -> str:
         return os.path.join(self.workdir, "everest.log")
@@ -490,7 +497,8 @@ class SimEnvironment:
         )
 
         self.sim = SimBoardClient(self.sim_sock_path)
-        deadline = time.monotonic() + 10.0
+        sim_boot_tmo = 30.0 if not self.fast_timings else 10.0
+        deadline = time.monotonic() + sim_boot_tmo
         while time.monotonic() < deadline:
             if self._sim_proc.poll() is not None:
                 raise RuntimeError(f"greenup-fm6-sim exited early with code {self._sim_proc.returncode}")

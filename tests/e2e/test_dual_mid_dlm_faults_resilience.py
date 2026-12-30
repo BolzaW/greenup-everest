@@ -16,10 +16,10 @@ from tests.e2e.sim_env import SimEnvironment  # noqa: E402
 
 class DualMidDlmFaultsResilienceE2ETest(unittest.TestCase):
     def test_dual_point_swapped_sides_bootloader_dlm_and_concurrent_sessions(self):
-        """Dual 058048 with swapped ttyUSB0/1 + bootloader + FM:1->FM:6 + dlm_meter + isolated Right/Left charges."""
+        """Dual 058049 with swapped ttyUSB0/1 + bootloader + FM:1->FM:6 + dlm_meter + isolated Right/Left charges."""
         with SimEnvironment(
             profile="dual",
-            model="058048",
+            model="058049",
             swap_sides=True,
             bootloader=True,
             initial_fm=1,

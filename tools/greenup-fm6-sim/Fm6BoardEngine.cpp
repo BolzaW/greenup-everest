@@ -125,6 +125,11 @@ void Fm6BoardEngine::reset_ram_from_eeprom_locked(bool emit_prompt) {
     reset_badge_locked();
 
     ccco_ = ccs_;
+    if (ccel_ > ccs_) {
+        // On boot, hardware clamps the stored EEPROM current limit down to the board/DIP rating (CCS)
+        ccel_ = ccs_;
+        ++eeprom_writes_;
+    }
     cp_direct_request_ = false;
     recompute_cc_locked(/*emit_cc=*/false);
 

@@ -326,6 +326,9 @@ ParsedFrame parse_frame(std::string_view raw_line);
 /// Clamps `amps` to `[max(min_safe_A, 8), min(max_ccs_A, 32)]` and formats strictly as `CC:%02d`.
 std::string format_set_current(int amps, int min_safe_A, int max_ccs_A);
 
+/// Clamps `amps` to `[8, 32]` and formats strictly as `CCEl:%02d`.
+std::string format_eeprom_current_limit(int amps);
+
 /// Converts an IEC 61851-1 PWM duty cycle (percent) to a clamped integer current in Amperes.
 /// Returns `std::nullopt` for out-of-range duties (`< 8.0%` such as 5% HLC probe, or `> 97.0%`).
 std::optional<int> duty_cycle_to_current_A(double duty_percent, int min_safe_A, int max_ccs_A);

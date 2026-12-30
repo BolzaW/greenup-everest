@@ -813,6 +813,13 @@ std::string format_set_current(int amps, int min_safe_A, int max_ccs_A) {
     return std::string(buf);
 }
 
+std::string format_eeprom_current_limit(int amps) {
+    const int clamped = std::clamp(amps, 8, 32);
+    char buf[16];
+    std::snprintf(buf, sizeof(buf), "CCEl:%02d", clamped);
+    return std::string(buf);
+}
+
 std::optional<int> duty_cycle_to_current_A(double duty_percent, int min_safe_A, int max_ccs_A) {
     if (!std::isfinite(duty_percent) || duty_percent < 8.0 || duty_percent > 97.0) {
         return std::nullopt;

@@ -121,7 +121,8 @@ Configuration
   ``1500``)*: minimum interval between intermediate Smart Charging step-down
   ``CC:`` commands during active charging (``0`` disables ramping). Keeps each
   step within the ATmega 1.2x overcurrent margin while slow EV onboard chargers
-  ramp down.
+  ramp down. For particularly slow onboard chargers (response time constant
+  ``>= 3 s``), increase this interval to ``2500``--``3500`` ms.
 - ``state_r_auto_reset_delay_s`` *(integer, ``0``..``300``, default ``10``)*:
   delay before issuing a ``Reset`` when latched in a non-auto-clearing
   recoverable ``State:R`` fault in ``FM:6`` (e.g. ``E:0010``/``E:0011``/

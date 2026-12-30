@@ -829,5 +829,46 @@ TEST(GreenupHandshakeFm6Test, StateRAutoResetRecoversLatchedOvercurrentAndSkipsA
     sim.stop();
 }
 
+TEST(GreenupHandshakeFm6Test, UnlocksCcelToHardwareRatingWithoutEepromPingPong) {
+    // 20 A board (CCS=20) with legacy CCEl=16: unlocks to CCEl:20 (NOT CCEl:32), then re-handshake writes 0 bytes.
+    greenup::sim::BoardConfig sim_cfg{};
+    sim_cfg.reference = "058000";
+    sim_cfg.initial_fm = 6;
+    sim_cfg.ccs = 20;
+    sim_cfg.ccel = 16;
+
+    SimBoardFixture sim(sim_cfg);
+    ASSERT_TRUE(sim.start());
+
+    std::atomic<int> connects{0};
+    auto cfg = make_fast_config(sim.port_path());
+    GreenupController ctrl(cfg, {
+                                    [&](const ChargerIdentity&) { ++connects; },
+                                    nullptr,
+                                    nullptr,
+                                    nullptr,
+                                });
+    ctrl.start();
+    ASSERT_TRUE(wait_until([&]() { return connects.load() == 1; }));
+
+    auto snap1 = sim.snapshot();
+    EXPECT_EQ(snap1.ccel, 20);
+    EXPECT_EQ(snap1.eeprom_writes, 1);
+    EXPECT_NE(std::find(snap1.rx_commands.begin(), snap1.rx_commands.end(), "CCEl:20"), snap1.rx_commands.end());
+    EXPECT_EQ(std::find(snap1.rx_commands.begin(), snap1.rx_commands.end(), "CCEl:32"), snap1.rx_commands.end());
+
+    // Reboot board and let driver re-handshake: CCEl already equals CCS (20), so zero extra EEPROM writes occur.
+    const int writes_before_reboot = snap1.eeprom_writes;
+    sim.engine().reboot();
+    ASSERT_TRUE(wait_until([&]() { return connects.load() >= 2; }, 3000));
+
+    auto snap2 = sim.snapshot();
+    EXPECT_EQ(snap2.ccel, 20);
+    EXPECT_EQ(snap2.eeprom_writes, writes_before_reboot);
+
+    ctrl.stop();
+    sim.stop();
+}
+
 } // namespace
 } // namespace greenup::test

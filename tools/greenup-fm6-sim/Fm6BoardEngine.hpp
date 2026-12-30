@@ -16,9 +16,9 @@ namespace greenup::sim {
 /// Fault injection flags simulating ATmega2560 hardware fault checks.
 struct FaultInjectionFlags {
     bool lock_jam{false};             ///< Causes `E:0001` on lock() or `E:0002` on unlock()
-    bool contactor_weld{false};       ///< Causes `E:0007` + `State:S` on contactorOpenChecked(1)
-    bool contactor_close_fail{false}; ///< Causes `E:0008` + `State:R` on contactorCloseChecked(1)
-    bool rcd_selftest_fail{false};    ///< Causes `E:0015` + `State:S` on faultSelftestStopInput()
+    bool contactor_weld{false};       ///< Causes `E:0007` + `State:S` when opening the T2S contactor
+    bool contactor_close_fail{false}; ///< Causes `E:0008` + `State:R` when closing the T2S contactor
+    bool rcd_selftest_fail{false};    ///< Causes `E:0015` + `State:S` during the pre-charge 6 mA DC RCD self-test
     bool diode_fault{false};          ///< Causes `E:0009` + `State:R` in `State:C`
 };
 

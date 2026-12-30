@@ -76,7 +76,7 @@ It provides two native EVerest C++17 modules:
   - Forced unlock (`UnlockConnector`): sends `Unlock`.
 - **Hot-boot & availability resynchronization**: Queries `State?`, `CP?`, `PP?`, and `DOM?` during handshake and replays cached BSP state whenever `EvseManager` enables the connector (`enable(true)`), ensuring already-plugged vehicles are detected immediately on restart or `Inoperative -> Operative` transitions.
 - **Bootloader & link resilience**: Automatically detects STK500v2 bootloader ESC (`0x1B`), sends the exit sequence, recovers cleanly from USB disconnects without TX queue deadlocks, and keeps 1 Hz telemetry frames at `DEBUG` level to avoid log spam.
-- **Official safety current floors**: `8 A` default in single-phase (configurable down to `7 A`), `13 A` in three-phase, `16 A` fixed on domestic 2P+T.
+- **Official safety current floors**: `8 A` minimum in single-phase, `13 A` in three-phase, `16 A` fixed on domestic 2P+T.
 
 ---
 

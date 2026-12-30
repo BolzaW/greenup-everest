@@ -65,9 +65,9 @@ TEST(GreenupProtocolTest, FormatsStrictTwoDigitCurrentWithSafetyFloors) {
     // Below 10 A MUST be zero-padded (`CC:08`, never `CC:8`)
     EXPECT_EQ(format_set_current(8, 8, 32), "CC:08");
     EXPECT_EQ(format_set_current(6, 8, 32), "CC:08");
-    EXPECT_EQ(format_set_current(6, 7, 32), "CC:07");
-    // Hard 7A floor even if caller passes 6
-    EXPECT_EQ(format_set_current(6, 6, 32), "CC:07");
+    // Hard 8A single-phase floor even if caller passes 6 or 7
+    EXPECT_EQ(format_set_current(6, 7, 32), "CC:08");
+    EXPECT_EQ(format_set_current(6, 6, 32), "CC:08");
     // Three-phase 13A floor
     EXPECT_EQ(format_set_current(10, 13, 32), "CC:13");
     // Upper clamp to hardware CCS
@@ -218,6 +218,10 @@ TEST(GreenupProtocolTest, ParsesChargePhaseAndSessionSummaryFrames) {
 TEST(GreenupProtocolTest, SanitizesRfidUidsAndFormatsCommands) {
     EXPECT_EQ(format_rfid_id_lp("04a1b2c3\r\n"), "RFIDIdLP:04A1B2C3");
     EXPECT_EQ(format_rfid_id("dead-beef "), "RFIDId:DEAD-BEEF");
+    // Short UIDs (< 4 chars) are left-padded with '0' so the ATmega never rejects them (< 3 chars)
+    EXPECT_EQ(format_rfid_id_lp("1"), "RFIDIdLP:0001");
+    EXPECT_EQ(format_rfid_id("ab"), "RFIDId:00AB");
+    EXPECT_EQ(format_rfid_id(""), "RFIDId:0000");
     EXPECT_EQ(format_ocpp_connection_timeout(30), "OCPPCTO:30000");
     EXPECT_EQ(format_ocpp_connection_timeout(5), "OCPPCTO:10000");
     EXPECT_EQ(format_modbus_ema(true), "ModbusEMA:1");

@@ -388,7 +388,7 @@ bool GreenupController::probe_and_handshake_port(const std::string& port, Charge
 
     out_identity.three_phase =
         out_identity.topology.valid ? out_identity.topology.three_phase : config_.three_phase_fallback;
-    const int firmware_floor = out_identity.three_phase ? 13 : 7;
+    const int firmware_floor = out_identity.three_phase ? 13 : 8;
     out_identity.min_safe_current_A = std::max(config_.min_current_A, firmware_floor);
 
     // Step 5: SerialNumber?
@@ -422,8 +422,8 @@ bool GreenupController::probe_and_handshake_port(const std::string& port, Charge
     }
 
     // Step 9: BT? -> BTNOK ONLY if disable_bluetooth && BT == 1
-    // Note: BTNOK triggers factoryResetEEPROM() (wiping EEAddrOpMode and CCEl), so we immediately re-enforce FM:6
-    // and handle CCEl? afterwards.
+    // Note: BTNOK triggers an internal EEPROM factory reset (resetting FM and CCEl to defaults), so we immediately
+    // re-enforce FM:6 and handle CCEl? afterwards.
     if (auto bt = query_during_handshake(cmd::kBluetoothQuery, FrameType::BluetoothEnabled, tmo, disc)) {
         out_identity.bluetooth_enabled = bt->bool_value;
         if (config_.disable_bluetooth && bt->bool_value) {
@@ -582,6 +582,14 @@ bool GreenupController::probe_and_handshake_port(const std::string& port, Charge
         out_identity.initial_state = st->state;
     } else if (disc) {
         return false;
+    }
+    // Fail-closed guard: when cold-booting directly in FM:6, the power board leaves charge authorization enabled in
+    // RAM until explicitly cleared. Force CAUNOK (RAM-only, zero EEPROM wear) when idle in State:A without disturbing
+    // an already-active charging session on hot-boot.
+    if (out_identity.initial_state == ChargerState::A) {
+        if (!query_during_handshake(cmd::kChargeAuthNok, FrameType::ChargeAuth, tmo, disc) && disc) {
+            return false;
+        }
     }
     if (auto pp = query_during_handshake(cmd::kPpQuery, FrameType::ProximityPilotAmpacity, tmo, disc)) {
         out_identity.initial_pp_ampacity = pp->int_value;

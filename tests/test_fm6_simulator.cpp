@@ -137,7 +137,7 @@ TEST(Fm6SimulatorEngineTest, Fm6ProvisioningResetAndDlmRulesMatchFirmware) {
     engine.process_command("ModbusDLMA:1");
     EXPECT_TRUE(engine.snapshot().modbus_dlma);
 
-    // BTNOK wipes EEPROM FM -> 0xFF and CCEl -> CCS (`factory_reset.cpp:100-124`); Reset reloads EEPROM
+    // BTNOK resets EEPROM FM -> 0xFF and CCEl -> CCS; Reset reloads EEPROM
     tx.clear();
     engine.process_command("BTNOK");
     snap = engine.snapshot();
@@ -212,7 +212,7 @@ TEST(Fm6SimulatorEngineTest, AntiSequestrationT2sLifecyclePauseAndPreemption) {
     engine.set_callbacks([&](const std::string& line) { tx.push_back(line); }, nullptr);
     engine.process_command("RaspberryPiModeOK");
     engine.process_command("FM:6");
-    // FM:6 intentionally resets ModbusDLMA=0 (`supervisor_commands.cpp`); re-enable explicitly after FM:6
+    // FM:6 intentionally resets ModbusDLMA=0 on stock firmware; re-enable explicitly after FM:6
     engine.process_command("ModbusDLMA:1");
     tx.clear();
 
@@ -307,7 +307,7 @@ TEST(Fm6SimulatorEngineTest, DomesticChargeAndT2sPreemptionAndFaults) {
     engine.set_callbacks([&](const std::string& line) { tx.push_back(line); }, nullptr);
     engine.process_command("RaspberryPiModeOK");
     engine.process_command("FM:6");
-    // FM:6 intentionally resets ModbusDLMA=0 (`supervisor_commands.cpp`); re-enable explicitly after FM:6
+    // FM:6 intentionally resets ModbusDLMA=0 on stock firmware; re-enable explicitly after FM:6
     engine.process_command("ModbusDLMA:1");
     tx.clear();
 

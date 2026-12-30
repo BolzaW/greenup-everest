@@ -14,7 +14,7 @@ void evse_board_supportImpl::init() {
 
 void evse_board_supportImpl::ready() {
     const int phases = mod->config.three_phase ? 3 : 1;
-    const int min_safe = std::max(mod->config.min_current_A, phases == 3 ? 13 : 7);
+    const int min_safe = std::max(mod->config.min_current_A, phases == 3 ? 13 : 8);
 
     types::evse_board_support::HardwareCapabilities caps{};
     caps.max_current_A_import = 32.0f;

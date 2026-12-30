@@ -366,6 +366,17 @@ void GreenupStateMapper::on_frame(const ParsedFrame& frame) {
         case FrameType::OcppStatus:
             handle_ocpp_status_locked(frame.ocpp_status, cb);
             break;
+        case FrameType::RfidAuthFeedback:
+            // When a pre-plug badge expires after OCPPCTO (or is released back to idle), the ATmega emits RFIDAF:2/3
+            // in State:A without re-emitting OCPPStatus:Available. Clear in-flight badge flags so subsequent badges
+            // and RemoteStart commands are never blocked.
+            if (state_ == ChargerState::A && (frame.int_value == 2 || frame.int_value == 3)) {
+                rfid_lp_sent_ = false;
+                t2s_badge_armed_ = false;
+                t2s_remote_badge_pending_ = false;
+                dom_remote_badge_pending_ = false;
+            }
+            break;
         case FrameType::ProximityPilotAmpacity:
         case FrameType::CableAmpacity:
             emit_pp_ampacity_locked(map_pp_ampacity(frame.int_value), cb);

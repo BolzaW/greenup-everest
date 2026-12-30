@@ -860,5 +860,58 @@ TEST(GreenupStateMapperTest, RfidAuthFeedbackClearsArmedBadgeAfterOcppctoTimeout
     EXPECT_EQ(rec.commands[2].first, "RFIDId:REMOTE");
 }
 
+TEST(GreenupStateMapperTest, DomTeardownDoesNotAbortPreemptingOrActiveT2sSession) {
+    RecordedActions rec;
+    GreenupStateMapper mapper(rec.make_callbacks(), DomSocketMode::Evse);
+    mapper.on_connected(make_default_identity(ChargerState::A));
+    mapper.t2s_enable(true);
+    mapper.dom_enable(true);
+
+    // Start DOM session in State:H, then detect T2S plug-in via polled CP:9
+    mapper.on_frame(parse_frame("State:H"));
+    mapper.on_frame(parse_frame("CP:9"));
+
+    // Preempt DOM with T2S PWM -> emits CAUNOK + RFIDA:3 once to stop DOM
+    rec.clear_records();
+    mapper.t2s_pwm_on(53.33);
+    ASSERT_EQ(rec.commands.size(), 2U);
+    EXPECT_EQ(rec.commands[0].first, "CAUNOK");
+    EXPECT_EQ(rec.commands[1].first, "RFIDA:3");
+
+    // Board returns to State:A -> completes preemption (queues REMOTE badge for T2S)
+    rec.clear_records();
+    mapper.on_frame(parse_frame("State:A"));
+    ASSERT_EQ(rec.commands.size(), 3U);
+    EXPECT_EQ(rec.commands[0].first, "RFIDIdLP:REMOTE");
+    EXPECT_EQ(rec.commands[1].first, "RFIDA:1");
+    EXPECT_EQ(rec.commands[2].first, "RFIDId:REMOTE");
+
+    // Late DOM teardown calls arriving before or after State:B MUST NOT emit global CAUNOK / RFIDA:3
+    rec.clear_records();
+    mapper.dom_cp_state_x1();
+    mapper.dom_cp_state_f();
+    mapper.dom_allow_power_on(false);
+    mapper.dom_enable(false);
+    EXPECT_TRUE(rec.commands.empty());
+
+    mapper.on_frame(parse_frame("State:B"));
+    rec.clear_records();
+    mapper.dom_cp_state_x1();
+    mapper.dom_cp_state_f();
+    mapper.dom_allow_power_on(false);
+    mapper.dom_enable(false);
+    EXPECT_TRUE(rec.commands.empty());
+}
+
+TEST(GreenupStateMapperTest, ParsesRfidEchoFramesForFlowControl) {
+    const auto lp = parse_frame("RFIDIdLP:A00D0001");
+    EXPECT_EQ(lp.type, FrameType::RfidIdLpEcho);
+    EXPECT_EQ(lp.text_value, "A00D0001");
+
+    const auto id = parse_frame("RFIDId:REMOTE");
+    EXPECT_EQ(id.type, FrameType::RfidIdEcho);
+    EXPECT_EQ(id.text_value, "REMOTE");
+}
+
 } // namespace
 } // namespace greenup::test

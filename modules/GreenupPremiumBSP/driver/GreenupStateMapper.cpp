@@ -961,8 +961,12 @@ void GreenupStateMapper::dom_enable(bool enabled) {
             dom_pwm_running_ = false;
             dom_cached_duty_.reset();
             driver_initiated_dom_stop_ = true;
-            cb.commands.emplace_back(std::string(cmd::kChargeAuthNok), false);
-            if (state_ == ChargerState::A) {
+            const bool t2s_owns_board = t2s_preempt_from_dom_pending_ || t2s_remote_badge_pending_ ||
+                                        is_t2s_locked_state(state_) || (t2s_preparing_ && t2s_pwm_running_);
+            if (!t2s_owns_board) {
+                cb.commands.emplace_back(std::string(cmd::kChargeAuthNok), false);
+            }
+            if (state_ == ChargerState::A && !t2s_owns_board) {
                 dom_pending_disable_ = false;
                 cb.commands.emplace_back(std::string(cmd::kDomDisable), false);
             } else {
@@ -1016,7 +1020,10 @@ void GreenupStateMapper::dom_cp_state_x1() {
         if (!connected_) {
             return;
         }
-        if (state_ == ChargerState::F || is_dom_energized_state(state_) || state_ == ChargerState::O) {
+        const bool t2s_owns_board = t2s_preempt_from_dom_pending_ || t2s_remote_badge_pending_ ||
+                                    is_t2s_locked_state(state_) || (t2s_preparing_ && t2s_pwm_running_);
+        if (!t2s_owns_board &&
+            (state_ == ChargerState::F || is_dom_energized_state(state_) || state_ == ChargerState::O)) {
             driver_initiated_dom_stop_ = true;
             cb.commands.emplace_back(std::string(cmd::kChargeAuthNok), false);
             cb.commands.emplace_back(format_rfid_auth(3), false);
@@ -1036,6 +1043,11 @@ void GreenupStateMapper::dom_cp_state_f() {
         dom_cached_duty_.reset();
         driver_initiated_dom_stop_ = true;
         if (!connected_) {
+            return;
+        }
+        const bool t2s_owns_board = t2s_preempt_from_dom_pending_ || t2s_remote_badge_pending_ ||
+                                    is_t2s_locked_state(state_) || (t2s_preparing_ && t2s_pwm_running_);
+        if (t2s_owns_board) {
             return;
         }
         cb.commands.emplace_back(std::string(cmd::kChargeAuthNok), false);
@@ -1061,9 +1073,11 @@ void GreenupStateMapper::dom_allow_power_on(bool allow) {
         if (!connected_ || !dom_enabled_) {
             return;
         }
-        if (allow && dom_pwm_running_) {
+        const bool t2s_owns_board = t2s_preempt_from_dom_pending_ || t2s_remote_badge_pending_ ||
+                                    is_t2s_locked_state(state_) || (t2s_preparing_ && t2s_pwm_running_);
+        if (allow && dom_pwm_running_ && !t2s_owns_board) {
             cb.commands.emplace_back(std::string(cmd::kChargeAuthOk), false);
-        } else if (!allow && !dom_pwm_running_ && is_dom_energized_state(state_)) {
+        } else if (!allow && !dom_pwm_running_ && !t2s_owns_board && is_dom_energized_state(state_)) {
             cb.commands.emplace_back(std::string(cmd::kChargeAuthNok), false);
         }
     }

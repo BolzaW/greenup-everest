@@ -153,5 +153,20 @@ TEST(GreenupSerialTransportTest, DiscoversAutoCandidatesInCustomDirectory) {
     std::filesystem::remove_all(tmp_dir, ec);
 }
 
+TEST(GreenupSerialTransportTest, ExclusiveLockPreventsConcurrentOpens) {
+    RawPtyPair pty;
+    ASSERT_FALSE(pty.slave_path().empty());
+
+    GreenupSerialTransport first;
+    GreenupSerialTransport second;
+    ASSERT_TRUE(first.open(pty.slave_path(), 115200));
+    EXPECT_FALSE(second.open(pty.slave_path(), 115200));
+
+    first.close();
+    EXPECT_TRUE(second.open(pty.slave_path(), 115200));
+
+    second.close();
+}
+
 } // namespace
 } // namespace greenup

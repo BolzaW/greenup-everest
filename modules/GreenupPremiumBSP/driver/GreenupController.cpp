@@ -665,10 +665,9 @@ bool GreenupController::probe_and_handshake_port(const std::string& port, Charge
 void GreenupController::run_connected_loop() {
     auto last_rx = std::chrono::steady_clock::now();
     auto last_ping = std::chrono::steady_clock::now();
-    // Minimum spacing between back-to-back queued TX commands so the ATmega2560 Serial1 parser
-    // processes each CR-terminated line without coalescing bursts (e.g. RFIDA + RFIDId + CC + CAUOK).
-    constexpr int kMinTxSpacingMs = 80;
-    auto last_tx_at = std::chrono::steady_clock::now() - std::chrono::milliseconds(kMinTxSpacingMs);
+    // Echo-based flow control for async ATmega commands: real hardware can block for several seconds
+    // (e.g. RFIDA:0 rejection LED animation before emitting RFIDAF:2) and overflow its 64-byte Serial1 RX ring.
+    constexpr int kAsyncEchoTimeoutMs = 5000;
     constexpr int kCpPollIntervalMs = 500;
     auto last_cp_poll = std::chrono::steady_clock::now() - std::chrono::milliseconds(kCpPollIntervalMs);
     const auto id_snapshot = identity();
@@ -686,11 +685,43 @@ void GreenupController::run_connected_loop() {
 
     std::optional<QueuedCommand> active_sync;
     std::chrono::steady_clock::time_point active_sync_deadline{};
+    std::optional<FrameType> awaiting_echo_primary;
+    std::optional<FrameType> awaiting_echo_alt;
+    std::string awaiting_echo_cmd;
+    std::chrono::steady_clock::time_point awaiting_echo_deadline{};
+
+    auto set_async_echo_expectation = [&](const std::string& command) {
+        awaiting_echo_primary.reset();
+        awaiting_echo_alt.reset();
+        awaiting_echo_cmd.clear();
+        if (command.rfind("RFIDIdLP:", 0) == 0) {
+            awaiting_echo_primary = FrameType::RfidIdLpEcho;
+        } else if (command.rfind("RFIDId:", 0) == 0) {
+            awaiting_echo_primary = FrameType::RfidIdEcho;
+        } else if (command == "RFIDA:0") {
+            // In State:A, RFIDA:0 echoes immediately then blocks for ~3.5s before emitting RFIDAF:2.
+            // Wait for RFIDAF so subsequent commands never hit the blocked 64-byte Serial1 RX buffer.
+            awaiting_echo_primary = FrameType::RfidAuthFeedback;
+        } else if (command.rfind("RFIDA:", 0) == 0) {
+            awaiting_echo_primary = FrameType::RfidAuthEcho;
+            awaiting_echo_alt = FrameType::RfidAuthFeedback;
+        } else if (command == cmd::kChargeAuthOk || command == cmd::kChargeAuthNok) {
+            awaiting_echo_primary = FrameType::ChargeAuth;
+        } else if (command.rfind("CC:", 0) == 0 && current_state != ChargerState::C &&
+                   current_state != ChargerState::D && current_state != ChargerState::E &&
+                   current_state != ChargerState::I) {
+            // Outside C/D/E/I the ATmega echoes CC:<xx>; inside C/D/E/I it updates PWM silently.
+            awaiting_echo_primary = FrameType::CurrentSetpoint;
+        }
+        if (awaiting_echo_primary.has_value()) {
+            awaiting_echo_cmd = command;
+            awaiting_echo_deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(kAsyncEchoTimeoutMs);
+        }
+    };
 
     while (!stop_requested_.load()) {
-        // 1. Drain outbound TX queue (if no sync command is awaiting a reply and spacing elapsed)
-        if (!active_sync.has_value() &&
-            std::chrono::steady_clock::now() - last_tx_at >= std::chrono::milliseconds(kMinTxSpacingMs)) {
+        // 1. Drain outbound TX queue (if no sync command or async echo is pending)
+        if (!active_sync.has_value() && !awaiting_echo_primary.has_value()) {
             std::optional<QueuedCommand> next_cmd;
             {
                 std::lock_guard<std::mutex> lock(queue_mutex_);
@@ -736,11 +767,12 @@ void GreenupController::run_connected_loop() {
                     }
                     return;
                 }
-                last_tx_at = std::chrono::steady_clock::now();
                 if (next_cmd->promise && next_cmd->expected_reply.has_value()) {
                     active_sync_deadline =
                         std::chrono::steady_clock::now() + std::chrono::milliseconds(next_cmd->timeout_ms);
                     active_sync = std::move(next_cmd);
+                } else {
+                    set_async_echo_expectation(next_cmd->command);
                 }
             }
         }
@@ -768,11 +800,17 @@ void GreenupController::run_connected_loop() {
             }
         }
 
-        // 2. Check active sync command timeout
+        // 2. Check active sync command timeout and async echo timeout
         if (active_sync.has_value() && std::chrono::steady_clock::now() >= active_sync_deadline) {
             log(LogLevel::Warning, "Timeout waiting for reply to '" + active_sync->command + "'");
             active_sync->promise->set_value(std::nullopt);
             active_sync.reset();
+        }
+        if (awaiting_echo_primary.has_value() && std::chrono::steady_clock::now() >= awaiting_echo_deadline) {
+            log(LogLevel::Warning, "Timeout waiting for echo of '" + awaiting_echo_cmd + "'");
+            awaiting_echo_primary.reset();
+            awaiting_echo_alt.reset();
+            awaiting_echo_cmd.clear();
         }
 
         // 3. Keepalive ping/pong (logged strictly at Verbose/Debug)
@@ -930,6 +968,13 @@ void GreenupController::run_connected_loop() {
         if (active_sync.has_value() && frame.type == *active_sync->expected_reply) {
             active_sync->promise->set_value(frame);
             active_sync.reset();
+        }
+        if (awaiting_echo_primary.has_value() &&
+            (frame.type == *awaiting_echo_primary ||
+             (awaiting_echo_alt.has_value() && frame.type == *awaiting_echo_alt))) {
+            awaiting_echo_primary.reset();
+            awaiting_echo_alt.reset();
+            awaiting_echo_cmd.clear();
         }
 
         dispatch_frame(frame);

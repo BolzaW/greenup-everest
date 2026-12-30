@@ -180,7 +180,7 @@ class Hil058001MatrixE2ETest(unittest.TestCase):
 
             # Verify zero EEPROM writes throughout entire charging/smart-charging/unlock lifecycle
             # (Real hardware timings mode updates internal session counters in EEPROM during session start/stop.)
-            from sim_env import is_hil_real_timings_enabled
+            from tests.e2e.sim_env import is_hil_real_timings_enabled
 
             if not is_hil_real_timings_enabled():
                 self.assertEqual(env.sim.status()["eeprom_writes"], eeprom_before_session)

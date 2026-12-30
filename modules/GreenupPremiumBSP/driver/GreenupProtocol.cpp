@@ -450,6 +450,16 @@ ParsedFrame parse_frame(std::string_view raw_line) {
         }
         return frame;
     }
+    if (key == "RFIDIdLP") {
+        frame.type = FrameType::RfidIdLpEcho;
+        frame.text_value = std::string(val);
+        return frame;
+    }
+    if (key == "RFIDId") {
+        frame.type = FrameType::RfidIdEcho;
+        frame.text_value = std::string(val);
+        return frame;
+    }
     if (key == "RFIDE") {
         int v = 0;
         if (parse_int(val, v)) {

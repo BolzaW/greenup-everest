@@ -176,6 +176,8 @@ enum class FrameType : uint8_t {
     OcppStatus,
     RfidAuthFeedback,
     RfidAuthEcho,
+    RfidIdLpEcho,
+    RfidIdEcho,
     RfidEnabled,
     RfidUsageMode,
     UnlockAck,

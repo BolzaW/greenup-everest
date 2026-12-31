@@ -839,10 +839,17 @@ TEST(GreenupStateMapperTest, RfidAuthFeedbackClearsArmedBadgeAfterOcppctoTimeout
     mapper.on_auth_processing("CAFEBABE");
     EXPECT_TRUE(rec.commands.empty());
 
-    // 2. OCPPCTO expires on the ATmega -> emits RFIDAF:2 in State:A WITHOUT re-emitting OCPPStatus:Available
+    // 2. Stale RFIDAF:2 arriving before RFIDA:1 echo must NOT disarm the badge or allow duplicate RFIDA:1
+    mapper.on_frame(parse_frame("RFIDAF:2"));
+    rec.clear_records();
+    mapper.on_auth_used_to_start("DEADBEEF");
+    EXPECT_TRUE(rec.commands.empty());
+
+    // 3. Once RFIDA:1 is echoed, OCPPCTO expiration emits RFIDAF:2 in State:A WITHOUT re-emitting OCPPStatus:Available
+    mapper.on_frame(parse_frame("RFIDA:1"));
     mapper.on_frame(parse_frame("RFIDAF:2"));
 
-    // 3. Subsequent badge or RemoteStart MUST now be accepted immediately
+    // 4. Subsequent badge or RemoteStart MUST now be accepted immediately
     rec.clear_records();
     mapper.on_auth_processing("CAFEBABE");
     ASSERT_EQ(rec.commands.size(), 2U);

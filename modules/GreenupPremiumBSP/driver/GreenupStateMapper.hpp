@@ -156,6 +156,7 @@ private:
     bool t2s_allow_power_on_{false};
     bool t2s_preparing_{false};
     bool t2s_badge_armed_{false};
+    bool t2s_rfida1_echoed_{false};
     bool t2s_remote_badge_pending_{false};
     bool t2s_preempt_from_dom_pending_{false};
     bool rfid_lp_sent_{false};

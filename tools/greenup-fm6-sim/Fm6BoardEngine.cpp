@@ -499,6 +499,10 @@ void Fm6BoardEngine::process_command(const std::string& cmd_line) {
     if (cmd_line.rfind("RFIDIdLP:", 0) == 0) {
         const std::string uid = cmd_line.substr(9);
         emit_line_locked("RFIDIdLP:" + uid);
+        if (emit_residual_rfidaf2_next_lp_) {
+            emit_residual_rfidaf2_next_lp_ = false;
+            emit_line_locked("RFIDAF:2");
+        }
         if (uid.size() >= 3 && state_ == ChargerState::A && !badge_read_) {
             badge_read_ = true;
             badge_anim_ = true;
@@ -837,6 +841,11 @@ void Fm6BoardEngine::close_dom_contactor_locked(std::chrono::steady_clock::time_
             state_ = ChargerState::O;
             emit_line_locked("State:O");
         } else {
+            // Hardware routes active DOM shutdown through State:F before returning to State:A.
+            if (state_ == ChargerState::G || state_ == ChargerState::H) {
+                state_ = ChargerState::F;
+                emit_line_locked("State:F");
+            }
             enter_state_a_locked(now);
         }
     } else {
@@ -1656,6 +1665,11 @@ void Fm6BoardEngine::clear_fault() {
         state_ == ChargerState::U || state_ == ChargerState::V) {
         enter_state_a_locked(std::chrono::steady_clock::now());
     }
+}
+
+void Fm6BoardEngine::inject_residual_rfidaf2_next_lp() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    emit_residual_rfidaf2_next_lp_ = true;
 }
 
 void Fm6BoardEngine::set_fault_flags(const FaultInjectionFlags& flags) {

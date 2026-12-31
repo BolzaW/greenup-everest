@@ -140,6 +140,7 @@ public:
     void press_stop_button();
     void inject_fault(int code, std::optional<ChargerState> target_state = std::nullopt);
     void clear_fault();
+    void inject_residual_rfidaf2_next_lp();
     void set_fault_flags(const FaultInjectionFlags& flags);
     void reboot();
     void enter_bootloader();
@@ -207,6 +208,7 @@ private:
     bool waiting_for_badge_dom_{false};
     std::chrono::steady_clock::time_point badge_time_{};
     bool pending_rfid_reject_feedback_{false};
+    bool emit_residual_rfidaf2_next_lp_{false};
     std::chrono::steady_clock::time_point rfid_reject_feedback_at_{};
     int ocppcto_ms_{30000};
 

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+#include "BoardWorker.hpp"
 #include "GreenupController.hpp"
 #include "SimBoardFixture.hpp"
 
@@ -9,6 +10,7 @@
 #include <condition_variable>
 #include <cstring>
 #include <fcntl.h>
+#include <filesystem>
 #include <gtest/gtest.h>
 #include <mutex>
 #include <pty.h>
@@ -868,6 +870,124 @@ TEST(GreenupHandshakeFm6Test, UnlocksCcelToHardwareRatingWithoutEepromPingPong) 
 
     ctrl.stop();
     sim.stop();
+}
+
+TEST(GreenupHandshakeFm6Test, WaitsForDelayedRfidaf2AfterRfida0BeforeSendingNextCommand) {
+    greenup::sim::BoardConfig sim_cfg{};
+    sim_cfg.initial_fm = 6;
+    sim_cfg.rfid_reject_delay_ms = 220;
+
+    SimBoardFixture sim(sim_cfg);
+    ASSERT_TRUE(sim.start());
+
+    std::atomic<bool> saw_rfidaf2{false};
+    std::atomic<bool> sent_next_lp_before_rfidaf2{false};
+    std::atomic<int> bad_lp_count{0};
+    ControllerCallbacks cbs{};
+    cbs.on_frame = [&](const ParsedFrame& f) {
+        if (f.type == FrameType::RfidAuthFeedback && f.int_value == 2) {
+            saw_rfidaf2.store(true);
+        } else if (f.type == FrameType::RfidIdLpEcho && f.text_value == "A00D0001") {
+            if (!saw_rfidaf2.load()) {
+                sent_next_lp_before_rfidaf2.store(true);
+            }
+        } else if (f.type == FrameType::RfidIdLpEcho && f.text_value == "BAD00001") {
+            bad_lp_count.fetch_add(1);
+        }
+    };
+
+    auto cfg = make_fast_config(sim.port_path());
+    GreenupController ctrl(cfg, cbs);
+    ctrl.start();
+    ASSERT_TRUE(wait_until([&]() { return ctrl.is_connected(); }));
+
+    sim.engine().plug_t2s(32);
+    const auto t0 = std::chrono::steady_clock::now();
+    ASSERT_TRUE(ctrl.send_rfid_processing("BAD00001"));
+    ASSERT_TRUE(ctrl.send_rfid_rejected("BAD00001"));
+    ASSERT_TRUE(ctrl.send_rfid_processing("A00D0001"));
+    ASSERT_TRUE(ctrl.send_rfid_accepted("A00D0001"));
+
+    ASSERT_TRUE(wait_until([&]() { return sim.snapshot().state == ChargerState::B; }, 3000));
+    const auto elapsed_ms =
+        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
+
+    EXPECT_TRUE(saw_rfidaf2.load());
+    EXPECT_FALSE(sent_next_lp_before_rfidaf2.load());
+    EXPECT_EQ(bad_lp_count.load(), 2);
+    EXPECT_GE(elapsed_ms, 180);
+
+    ctrl.stop();
+    sim.stop();
+}
+
+TEST(GreenupHandshakeFm6Test, DualPointConcurrentDiscoveryIsolatesPortsViaFlock) {
+    const auto tmp_dir = std::filesystem::temp_directory_path() /
+                         ("greenup_flock_dual_" +
+                          std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::filesystem::create_directories(tmp_dir);
+    const std::string port0 = (tmp_dir / "ttyUSB0").string();
+    const std::string port1 = (tmp_dir / "ttyUSB1").string();
+
+    greenup::sim::BoardConfig cfg_left{};
+    cfg_left.reference = "058049";
+    cfg_left.serial_number = "FLOCK_L";
+    cfg_left.side = 48; // Left on ttyUSB1 (swapped)
+    cfg_left.initial_fm = 6;
+
+    greenup::sim::BoardConfig cfg_right{};
+    cfg_right.reference = "058049";
+    cfg_right.serial_number = "FLOCK_R";
+    cfg_right.side = 49; // Right on ttyUSB0 (swapped)
+    cfg_right.initial_fm = 6;
+
+    greenup::sim::BoardWorker worker_l(cfg_left, port1);
+    greenup::sim::BoardWorker worker_r(cfg_right, port0);
+    ASSERT_TRUE(worker_l.start());
+    ASSERT_TRUE(worker_r.start());
+
+    std::atomic<bool> right_ok{false};
+    std::atomic<bool> left_ok{false};
+    ChargerIdentity id_r{};
+    ChargerIdentity id_l{};
+
+    auto cfg_r_ctrl = make_fast_config("auto:" + tmp_dir.string());
+    cfg_r_ctrl.target_side = TargetSideFilter::Right;
+    auto cfg_l_ctrl = make_fast_config("auto:" + tmp_dir.string());
+    cfg_l_ctrl.target_side = TargetSideFilter::Left;
+
+    GreenupController ctrl_r(cfg_r_ctrl, {
+                                             [&](const ChargerIdentity& id) {
+                                                 id_r = id;
+                                                 right_ok.store(true);
+                                             },
+                                             nullptr,
+                                             nullptr,
+                                             nullptr,
+                                         });
+    GreenupController ctrl_l(cfg_l_ctrl, {
+                                             [&](const ChargerIdentity& id) {
+                                                 id_l = id;
+                                                 left_ok.store(true);
+                                             },
+                                             nullptr,
+                                             nullptr,
+                                             nullptr,
+                                         });
+    ctrl_r.start();
+    ctrl_l.start();
+
+    ASSERT_TRUE(wait_until([&]() { return right_ok.load() && left_ok.load(); }, 5000));
+    EXPECT_EQ(id_r.side, ChargerSide::Right);
+    EXPECT_EQ(id_r.serial_number, "FLOCK_R");
+    EXPECT_EQ(id_l.side, ChargerSide::Left);
+    EXPECT_EQ(id_l.serial_number, "FLOCK_L");
+
+    ctrl_r.stop();
+    ctrl_l.stop();
+    worker_l.stop();
+    worker_r.stop();
+    std::filesystem::remove_all(tmp_dir);
 }
 
 } // namespace

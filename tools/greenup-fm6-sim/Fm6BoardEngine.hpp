@@ -50,7 +50,8 @@ struct BoardConfig {
     bool car_single_phase{false};              ///< Simulate a 1-phase EV plugged on a 3-phase charger
     double grid_base_load_a[3]{8.5, 4.0, 3.2}; ///< Background building load for DLMCI when modbus_dlma=1
     int ocppcto_ms{30000};
-    int ramp_w_ms{50}; ///< State:W ramp duration (50 ms fast mode, 6100 ms real FW)
+    int ramp_w_ms{50};           ///< State:W ramp duration (50 ms fast mode, 6100 ms real FW)
+    int rfid_reject_delay_ms{0}; ///< Optional delay between RFIDA:0 echo and RFIDAF:2 (0 = instant)
 };
 
 /// Snapshot of the simulated ATmega2560 state for REPL dashboard and automated E2E assertions.
@@ -205,6 +206,8 @@ private:
     bool waiting_for_badge_t2s_{false};
     bool waiting_for_badge_dom_{false};
     std::chrono::steady_clock::time_point badge_time_{};
+    bool pending_rfid_reject_feedback_{false};
+    std::chrono::steady_clock::time_point rfid_reject_feedback_at_{};
     int ocppcto_ms_{30000};
 
     bool t2c_enabled_{true};

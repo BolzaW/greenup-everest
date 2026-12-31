@@ -122,6 +122,7 @@ void Fm6BoardEngine::reset_ram_from_eeprom_locked(bool emit_prompt) {
     }
     rfid_inhibit_unlock_ = false;
     ocpp_pac_ = false;
+    pending_rfid_reject_feedback_ = false;
     reset_badge_locked();
 
     ccco_ = ccs_;
@@ -521,7 +522,12 @@ void Fm6BoardEngine::process_command(const std::string& cmd_line) {
                 // On stock firmware, RFIDA:2/3 in State:A clears badge state silently; only RFIDA:0 after a badge
                 // read emits RFIDAF:2 once its rejection animation finishes.
                 if (v == 0 && had_badge) {
-                    emit_line_locked("RFIDAF:2");
+                    if (config_.rfid_reject_delay_ms > 0) {
+                        pending_rfid_reject_feedback_ = true;
+                        rfid_reject_feedback_at_ = now + std::chrono::milliseconds(config_.rfid_reject_delay_ms);
+                    } else {
+                        emit_line_locked("RFIDAF:2");
+                    }
                 }
             } else if (v == 1) {
                 badge_time_ = now;
@@ -1491,6 +1497,11 @@ void Fm6BoardEngine::tick(std::chrono::steady_clock::time_point now) {
     const double dt_s = std::chrono::duration<double>(now - last_physics_ts_).count();
     last_physics_ts_ = now;
     update_currents_and_energy_locked(dt_s);
+
+    if (pending_rfid_reject_feedback_ && now >= rfid_reject_feedback_at_) {
+        pending_rfid_reject_feedback_ = false;
+        emit_line_locked("RFIDAF:2");
+    }
 
     step_fsm_locked(now);
 

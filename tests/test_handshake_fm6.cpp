@@ -922,9 +922,9 @@ TEST(GreenupHandshakeFm6Test, WaitsForDelayedRfidaf2AfterRfida0BeforeSendingNext
 }
 
 TEST(GreenupHandshakeFm6Test, DualPointConcurrentDiscoveryIsolatesPortsViaFlock) {
-    const auto tmp_dir = std::filesystem::temp_directory_path() /
-                         ("greenup_flock_dual_" +
-                          std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    const auto tmp_dir =
+        std::filesystem::temp_directory_path() /
+        ("greenup_flock_dual_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     std::filesystem::create_directories(tmp_dir);
     const std::string port0 = (tmp_dir / "ttyUSB0").string();
     const std::string port1 = (tmp_dir / "ttyUSB1").string();

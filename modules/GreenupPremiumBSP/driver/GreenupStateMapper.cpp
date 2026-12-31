@@ -614,12 +614,17 @@ void GreenupStateMapper::handle_state_transition_locked(ChargerState new_state, 
         break;
 
     case ChargerState::F:
-        set_t2s_relay_locked(false, cb);
-        emit_t2s_cp_locked(BspEventKind::A, cb);
+        // During DOM -> T2S preemption, real hardware routes H -> F -> A before completing the handoff.
+        // Keep T2S Preparing intact and do not re-authorize DOM while exiting State:F.
+        if (!t2s_preempt_from_dom_pending_) {
+            set_t2s_relay_locked(false, cb);
+            emit_t2s_cp_locked(BspEventKind::A, cb);
+        }
         set_dom_relay_locked(false, cb);
         emit_dom_cp_locked(BspEventKind::B, cb);
 
-        if (dom_remote_badge_pending_ || (dom_enabled_ && dom_pwm_running_)) {
+        if (!t2s_preempt_from_dom_pending_ && !t2s_preparing_ &&
+            (dom_remote_badge_pending_ || (dom_enabled_ && dom_pwm_running_))) {
             dom_remote_badge_pending_ = false;
             cb.commands.emplace_back(std::string(cmd::kChargeAuthOk), false);
         }
@@ -627,8 +632,10 @@ void GreenupStateMapper::handle_state_transition_locked(ChargerState new_state, 
 
     case ChargerState::G:
     case ChargerState::H:
-        set_t2s_relay_locked(false, cb);
-        emit_t2s_cp_locked(BspEventKind::A, cb);
+        if (!t2s_preempt_from_dom_pending_) {
+            set_t2s_relay_locked(false, cb);
+            emit_t2s_cp_locked(BspEventKind::A, cb);
+        }
         emit_dom_cp_locked(BspEventKind::C, cb);
         set_dom_relay_locked(true, cb);
         break;

@@ -317,6 +317,13 @@ bool GreenupController::enter_raspberry_pi_mode(bool& recovered_from_bootloader)
     if (!sleep_interruptible(config_.bootloader_wait_ms)) {
         return false;
     }
+    // Terminate any partial command line if the 7-byte bootloader exit sequence hit a running app,
+    // so the following RaspberryPiModeOK starts cleanly at column 0.
+    static constexpr uint8_t kCr = '\r';
+    (void)transport_.write_raw(&kCr, 1);
+    if (!sleep_interruptible(50)) {
+        return false;
+    }
     transport_.flush_input();
 
     bool saw_bootloader_again = false;

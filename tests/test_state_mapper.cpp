@@ -878,6 +878,14 @@ TEST(GreenupStateMapperTest, DomTeardownDoesNotAbortPreemptingOrActiveT2sSession
     EXPECT_EQ(rec.commands[0].first, "CAUNOK");
     EXPECT_EQ(rec.commands[1].first, "RFIDA:3");
 
+    // Intermediate State:F on H -> F -> A MUST NOT drop T2S CP back to A or re-send CAUOK
+    rec.clear_records();
+    mapper.on_frame(parse_frame("State:F"));
+    EXPECT_TRUE(rec.commands.empty());
+    for (const auto& ev : rec.events) {
+        EXPECT_FALSE(ev.first == TargetSlot::BoardSupport && ev.second == BspEventKind::A);
+    }
+
     // Board returns to State:A -> completes preemption (queues REMOTE badge for T2S)
     rec.clear_records();
     mapper.on_frame(parse_frame("State:A"));

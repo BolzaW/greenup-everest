@@ -52,6 +52,19 @@ struct ControllerConfig {
     int keepalive_interval_ms{5000};
     int reconnect_delay_ms{1500};
     int max_missed_pongs{3};
+
+    /// Minimum interval between intermediate Smart Charging step-down `CC:` commands while charging
+    /// (`0` disables ramping and sends target current immediately; recommended `1500` ms in production
+    /// to stay below the ATmega 1.2x overcurrent threshold while slow EV OBCs ramp down).
+    int smart_charging_ramp_step_ms{0};
+
+    /// Delay before issuing `Reset` when stuck in recoverable `State:R` (e.g. `E:0010`/`E:0011`/`E:0008`/`E:0002`,
+    /// excluding auto-clearing `E:0001`/`E:0009` and never applied to critical `State:S`). `0` disables auto-reset.
+    int state_r_auto_reset_delay_ms{0};
+
+    /// Maximum consecutive `State:R` auto-resets before latching until the board returns cleanly to `State:A`
+    /// (`E:0000`).
+    int state_r_max_auto_resets{3};
 };
 
 /// Identity and initial state snapshot populated at the end of the 15-step FM:6 handshake.
@@ -176,6 +189,7 @@ private:
     std::mutex queue_mutex_;
     std::condition_variable queue_cv_;
     std::deque<QueuedCommand> tx_queue_;
+    int consecutive_state_r_auto_resets_{0};
 };
 
 } // namespace greenup

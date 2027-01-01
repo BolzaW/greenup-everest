@@ -188,6 +188,8 @@ void GreenupPremiumBSP::init() {
     ctrl_cfg.modbus_meter_mode = greenup::parse_modbus_meter_mode(config.modbus_meter_mode);
     ctrl_cfg.modbus_baud_rate = greenup::parse_modbus_baud_rate(config.modbus_baud_rate);
     ctrl_cfg.modbus_parity = greenup::parse_modbus_parity(config.modbus_parity);
+    ctrl_cfg.smart_charging_ramp_step_ms = config.smart_charging_ramp_step_ms;
+    ctrl_cfg.state_r_auto_reset_delay_ms = config.state_r_auto_reset_delay_s * 1000;
 
     greenup::ControllerCallbacks ctrl_cbs{};
     ctrl_cbs.on_connected = [this](const greenup::ChargerIdentity& id) {

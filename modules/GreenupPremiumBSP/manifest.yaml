@@ -93,6 +93,18 @@ config:
       - even
       - odd
     default: auto
+  smart_charging_ramp_step_ms:
+    description: Minimum interval in milliseconds between intermediate Smart Charging step-down CC commands during active charging (0 disables ramping; 1500 ms recommended to avoid tripping the ATmega 1.2x overcurrent guard on slow EV onboard chargers)
+    type: integer
+    minimum: 0
+    maximum: 5000
+    default: 1500
+  state_r_auto_reset_delay_s:
+    description: Delay in seconds before issuing an ATmega Reset when stuck in a non-auto-clearing recoverable State:R fault in FM:6 (e.g. E:0010/E:0011/E:0008/E:0002; 0 disables auto-reset; critical State:S faults are never auto-reset)
+    type: integer
+    minimum: 0
+    maximum: 300
+    default: 10
 provides:
   board_support:
     interface: evse_board_support

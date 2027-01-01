@@ -43,6 +43,8 @@ struct Conf {
     std::string modbus_meter_mode;
     std::string modbus_baud_rate;
     std::string modbus_parity;
+    int smart_charging_ramp_step_ms;
+    int state_r_auto_reset_delay_s;
 };
 
 class GreenupPremiumBSP : public Everest::ModuleBase {

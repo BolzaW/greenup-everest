@@ -4,9 +4,44 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
+#include <cstdlib>
 
 namespace greenup {
+
+namespace {
+
+std::optional<int> parse_cc_command_amps(const std::string& command) {
+    if (command.rfind("CC:", 0) != 0 || command.size() < 4) {
+        return std::nullopt;
+    }
+    char* end = nullptr;
+    const long val = std::strtol(command.c_str() + 3, &end, 10);
+    if (end == command.c_str() + 3 || *end != '\0' || val < 0 || val > 99) {
+        return std::nullopt;
+    }
+    return static_cast<int>(val);
+}
+
+int compute_safe_ramp_down_step(int current_a, int target_a) {
+    if (target_a >= current_a) {
+        return target_a;
+    }
+    // Keep current_a <= 1.15 * next_step (strictly below the ATmega 1.20x overcurrent trip threshold)
+    int next_a = static_cast<int>(std::ceil(static_cast<double>(current_a) / 1.15));
+    if (next_a >= current_a) {
+        next_a = current_a - 1;
+    }
+    return std::max(target_a, next_a);
+}
+
+bool is_auto_clearing_state_r_error(int error_code) {
+    // E:0001 (lock failure from State:A) and E:0009 (EV diode fault) auto-clear on cable unplug
+    return error_code == 1 || error_code == 9;
+}
+
+} // namespace
 
 GreenupController::GreenupController(ControllerConfig config, ControllerCallbacks callbacks) :
     config_(std::move(config)), callbacks_(std::move(callbacks)) {
@@ -628,7 +663,17 @@ void GreenupController::run_connected_loop() {
     auto last_ping = std::chrono::steady_clock::now();
     constexpr int kCpPollIntervalMs = 500;
     auto last_cp_poll = std::chrono::steady_clock::now() - std::chrono::milliseconds(kCpPollIntervalMs);
-    ChargerState current_state = identity().initial_state;
+    const auto id_snapshot = identity();
+    ChargerState current_state = id_snapshot.initial_state;
+    int current_error_code = id_snapshot.initial_error_code;
+    std::optional<int> last_applied_cc_a;
+    std::optional<int> ramp_target_cc_a;
+    std::chrono::steady_clock::time_point next_ramp_step_at{};
+    std::optional<std::chrono::steady_clock::time_point> state_r_entered_at;
+    bool state_r_reset_handled = false;
+    if (current_state == ChargerState::A && current_error_code == 0) {
+        consecutive_state_r_auto_resets_ = 0;
+    }
     int missed_pongs = 0;
 
     std::optional<QueuedCommand> active_sync;
@@ -646,6 +691,35 @@ void GreenupController::run_connected_loop() {
                 }
             }
             if (next_cmd.has_value()) {
+                const bool charging_t2s = (current_state == ChargerState::D || current_state == ChargerState::E);
+                if (next_cmd->is_current_setpoint) {
+                    if (auto target_a = parse_cc_command_amps(next_cmd->command)) {
+                        const int target_val = *target_a;
+                        if (charging_t2s && config_.smart_charging_ramp_step_ms > 0 && last_applied_cc_a.has_value() &&
+                            *last_applied_cc_a > target_val &&
+                            static_cast<double>(*last_applied_cc_a) > static_cast<double>(target_val) * 1.15) {
+                            const int step_a = compute_safe_ramp_down_step(*last_applied_cc_a, target_val);
+                            char buf[16];
+                            std::snprintf(buf, sizeof(buf), "CC:%02d", step_a);
+                            next_cmd->command = buf;
+                            last_applied_cc_a = step_a;
+                            if (step_a > target_val) {
+                                ramp_target_cc_a = target_a;
+                                next_ramp_step_at = std::chrono::steady_clock::now() +
+                                                    std::chrono::milliseconds(config_.smart_charging_ramp_step_ms);
+                            } else {
+                                ramp_target_cc_a.reset();
+                            }
+                        } else {
+                            last_applied_cc_a = target_a;
+                            ramp_target_cc_a.reset();
+                        }
+                    }
+                } else if (next_cmd->command == cmd::kChargeAuthNok || next_cmd->command == cmd::kUnlock ||
+                           next_cmd->command == cmd::kReset || next_cmd->command.rfind("RFIDA:", 0) == 0) {
+                    ramp_target_cc_a.reset();
+                }
+
                 log(LogLevel::Info, "TX -> " + next_cmd->command);
                 if (!transport_.write_line(next_cmd->command)) {
                     if (next_cmd->promise) {
@@ -657,6 +731,29 @@ void GreenupController::run_connected_loop() {
                     active_sync_deadline =
                         std::chrono::steady_clock::now() + std::chrono::milliseconds(next_cmd->timeout_ms);
                     active_sync = std::move(next_cmd);
+                }
+            }
+        }
+
+        // 1b. Emit next Smart Charging step-down ramp step while actively charging
+        if (ramp_target_cc_a.has_value()) {
+            const bool charging_t2s = (current_state == ChargerState::D || current_state == ChargerState::E);
+            if (!charging_t2s || !last_applied_cc_a.has_value() || *last_applied_cc_a <= *ramp_target_cc_a) {
+                ramp_target_cc_a.reset();
+            } else if (!active_sync.has_value() && std::chrono::steady_clock::now() >= next_ramp_step_at) {
+                const int step_a = compute_safe_ramp_down_step(*last_applied_cc_a, *ramp_target_cc_a);
+                char buf[16];
+                std::snprintf(buf, sizeof(buf), "CC:%02d", step_a);
+                log(LogLevel::Info, std::string("TX -> ") + buf + " (Smart Charging step-down ramp)");
+                if (!transport_.write_line(buf)) {
+                    return;
+                }
+                last_applied_cc_a = step_a;
+                if (step_a <= *ramp_target_cc_a) {
+                    ramp_target_cc_a.reset();
+                } else {
+                    next_ramp_step_at = std::chrono::steady_clock::now() +
+                                        std::chrono::milliseconds(config_.smart_charging_ramp_step_ms);
                 }
             }
         }
@@ -709,6 +806,40 @@ void GreenupController::run_connected_loop() {
             last_cp_poll = now;
         }
 
+        // 3c. Controlled auto-recovery for latched recoverable State:R faults in FM:6
+        // In FM:6, the ATmega inhibits its autonomous 5s watchdog reboot in State:R. Issue Reset after the
+        // configured delay for non-auto-clearing State:R faults (e.g. E:0010/E:0011/E:0002/E:0008), up to
+        // state_r_max_auto_resets consecutive attempts. Critical State:S faults are NEVER auto-reset.
+        if (config_.state_r_auto_reset_delay_ms > 0 && current_state == ChargerState::R &&
+            !is_auto_clearing_state_r_error(current_error_code)) {
+            if (!state_r_entered_at.has_value()) {
+                state_r_entered_at = now;
+                state_r_reset_handled = false;
+            }
+            if (!state_r_reset_handled && !active_sync.has_value() &&
+                std::chrono::duration_cast<std::chrono::milliseconds>(now - *state_r_entered_at).count() >=
+                    config_.state_r_auto_reset_delay_ms) {
+                state_r_reset_handled = true;
+                if (consecutive_state_r_auto_resets_ < config_.state_r_max_auto_resets) {
+                    ++consecutive_state_r_auto_resets_;
+                    log(LogLevel::Warning, "Latched recoverable State:R (E:" + std::to_string(current_error_code) +
+                                               ") — issuing Reset (attempt " +
+                                               std::to_string(consecutive_state_r_auto_resets_) + "/" +
+                                               std::to_string(config_.state_r_max_auto_resets) + ")");
+                    if (!transport_.write_line(cmd::kReset)) {
+                        return;
+                    }
+                } else {
+                    log(LogLevel::Error, "Latched State:R auto-reset limit reached (" +
+                                             std::to_string(config_.state_r_max_auto_resets) +
+                                             ") — manual intervention or external Reset required");
+                }
+            }
+        } else {
+            state_r_entered_at.reset();
+            state_r_reset_handled = false;
+        }
+
         // 4. Poll RX with a short slice (25 ms) so TX commands remain responsive
         std::string line;
         const ReadStatus st = transport_.read_line(line, 25);
@@ -750,6 +881,22 @@ void GreenupController::run_connected_loop() {
             if (!was_dom && is_dom) {
                 last_cp_poll = std::chrono::steady_clock::now() - std::chrono::milliseconds(kCpPollIntervalMs);
             }
+            if (current_state != ChargerState::D && current_state != ChargerState::E) {
+                ramp_target_cc_a.reset();
+            }
+            if (current_state == ChargerState::A) {
+                last_applied_cc_a.reset();
+                if (current_error_code == 0) {
+                    consecutive_state_r_auto_resets_ = 0;
+                }
+            }
+        } else if (frame.type == FrameType::ErrorCode) {
+            current_error_code = frame.int_value;
+            if (current_error_code == 0 && current_state == ChargerState::A) {
+                consecutive_state_r_auto_resets_ = 0;
+            }
+        } else if (frame.type == FrameType::CurrentSetpoint && !last_applied_cc_a.has_value()) {
+            last_applied_cc_a = frame.int_value;
         }
 
         if (frame.type == FrameType::CurrentPhase) {

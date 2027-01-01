@@ -117,3 +117,13 @@ Configuration
 - ``modbus_parity`` *(enum: ``auto``, ``none``, ``even``, ``odd``, default
   ``auto``)*: optional RS485 parity provisioned via ``ModbusP:`` only when
   explicitly configured and different from EEPROM.
+- ``smart_charging_ramp_step_ms`` *(integer, ``0``..``5000``, default
+  ``1500``)*: minimum interval between intermediate Smart Charging step-down
+  ``CC:`` commands during active charging (``0`` disables ramping). Keeps each
+  step within the ATmega 1.2x overcurrent margin while slow EV onboard chargers
+  ramp down.
+- ``state_r_auto_reset_delay_s`` *(integer, ``0``..``300``, default ``10``)*:
+  delay before issuing a ``Reset`` when latched in a non-auto-clearing
+  recoverable ``State:R`` fault in ``FM:6`` (e.g. ``E:0010``/``E:0011``/
+  ``E:0008``/``E:0002``; ``0`` disables auto-reset). Auto-clearing faults
+  (``E:0001``/``E:0009``) and critical ``State:S`` faults are never auto-reset.

@@ -292,8 +292,14 @@ TEST(Fm6SimulatorEngineTest, AntiSequestrationT2sLifecyclePauseAndPreemption) {
     engine.process_command("RFIDIdLP:CAFEBABE");
     engine.process_command("RFIDA:1");
     EXPECT_TRUE(has_line(tx, "OCPPStatus:Preparing"));
+    tx.clear();
     engine.process_command("RFIDA:3");
-    EXPECT_TRUE(has_line(tx, "RFIDAF:2"));
+    EXPECT_TRUE(has_line(tx, "RFIDA:3"));
+    EXPECT_FALSE(has_line(tx, "RFIDAF:2")); // RFIDA:2/3 in State:A clears silently on stock firmware
+    tx.clear();
+    engine.process_command("RFIDIdLP:CAFEBABE");
+    engine.process_command("RFIDA:0");
+    EXPECT_TRUE(has_line(tx, "RFIDAF:2")); // RFIDA:0 after badge read emits RFIDAF:2
 }
 
 TEST(Fm6SimulatorEngineTest, DomesticChargeAndT2sPreemptionAndFaults) {
@@ -555,6 +561,151 @@ TEST(Fm6SimulatorTest, FrontButtonEmitsOcppPacWhenEnabledAndNothingWhenDisabled)
     tx.clear();
     engine.press_stop_button();
     EXPECT_EQ(std::find(tx.begin(), tx.end(), "OCPPPAC:0"), tx.end());
+}
+
+TEST(Fm6SimulatorEngineTest, OvercurrentE0010AndE0011TripAfterEightSecondsAndCphMonoOnThreePhase) {
+    // 1. T2S overcurrent >= 1.2 * CC for 8 consecutive 1 Hz ticks -> E:0010 + State:R + RFIDAF:3
+    {
+        greenup::sim::BoardConfig cfg{};
+        cfg.reference = "058048"; // 3P 32A with 2P+T
+        cfg.dom_enabled = true;
+        cfg.car_single_phase = true; // 1-phase EV on 3-phase charger -> CPh:Mono
+        greenup::sim::Fm6BoardEngine engine(cfg);
+        std::vector<std::string> tx;
+        engine.set_callbacks([&](const std::string& line) { tx.push_back(line); }, nullptr);
+        engine.process_command("RaspberryPiModeOK");
+        engine.process_command("FM:6");
+        engine.plug_t2s(32);
+        engine.process_command("RFIDIdLP:11223344");
+        engine.process_command("RFIDA:1");
+        engine.process_command("RFIDId:11223344");
+        engine.process_command("CC:10");
+        engine.process_command("CAUOK");
+        engine.ev_request_charge();
+        ASSERT_EQ(engine.snapshot().state, greenup::ChargerState::E);
+
+        tx.clear();
+        engine.set_forced_draw_a(12.5); // >= 1.2 * 10 = 12.0 A
+        for (int i = 0; i < 7; ++i) {
+            engine.emit_telemetry_now();
+            EXPECT_EQ(engine.snapshot().state, greenup::ChargerState::E);
+        }
+        EXPECT_TRUE(has_line(tx, "CPh:Mono"));
+        engine.emit_telemetry_now(); // 8th consecutive second -> trips E:0010
+        EXPECT_EQ(engine.snapshot().state, greenup::ChargerState::R);
+        EXPECT_EQ(engine.snapshot().error_code, 10);
+        EXPECT_FALSE(engine.snapshot().t2s_contactor_closed);
+        EXPECT_FALSE(engine.snapshot().cable_locked);
+        EXPECT_TRUE(has_line(tx, "E:0010"));
+        EXPECT_TRUE(has_line(tx, "State:R"));
+        EXPECT_TRUE(has_line(tx, "RFIDAF:3"));
+    }
+
+    // 2. DOM 2P+T overcurrent >= 19.2 A for 8 consecutive 1 Hz ticks -> E:0011 + State:R
+    {
+        greenup::sim::BoardConfig cfg{};
+        cfg.reference = "058010";
+        cfg.dom_enabled = true;
+        greenup::sim::Fm6BoardEngine engine(cfg);
+        std::vector<std::string> tx;
+        engine.set_callbacks([&](const std::string& line) { tx.push_back(line); }, nullptr);
+        engine.process_command("RaspberryPiModeOK");
+        engine.process_command("FM:6");
+        engine.plug_dom();
+        engine.process_command("RFIDIdLP:55667788");
+        engine.process_command("RFIDA:1");
+        engine.process_command("RFIDId:55667788");
+        engine.process_command("CAUOK");
+        ASSERT_EQ(engine.snapshot().state, greenup::ChargerState::H);
+
+        tx.clear();
+        engine.set_forced_draw_a(19.5);
+        for (int i = 0; i < 7; ++i) {
+            engine.emit_telemetry_now();
+            EXPECT_EQ(engine.snapshot().state, greenup::ChargerState::H);
+        }
+        engine.emit_telemetry_now(); // 8th second -> E:0011
+        EXPECT_EQ(engine.snapshot().state, greenup::ChargerState::R);
+        EXPECT_EQ(engine.snapshot().error_code, 11);
+        EXPECT_FALSE(engine.snapshot().dom_contactor_closed);
+        EXPECT_TRUE(has_line(tx, "E:0011"));
+        EXPECT_TRUE(has_line(tx, "State:R"));
+    }
+}
+
+TEST(Fm6SimulatorEngineTest, Fm6BootAuthBugSingleWtInStateKAndAutoClearE0001AndStateN) {
+    // 1. Cold boot in FM:6 on dual-point 20A ref (058011): CAU starts true in RAM, CCS clamped to 20A, DLMA reset
+    greenup::sim::BoardConfig cfg{};
+    cfg.reference = "058011";
+    cfg.initial_fm = 6;
+    cfg.ccs = 32;
+    cfg.modbus_dlma = true;
+    cfg.ramp_w_ms = 10;
+    greenup::sim::Fm6BoardEngine engine(cfg);
+    auto snap = engine.snapshot();
+    EXPECT_TRUE(snap.t2s_charge_auth);
+    EXPECT_TRUE(snap.dom_charge_auth);
+    EXPECT_EQ(snap.ccs, 20);
+    EXPECT_FALSE(snap.modbus_dlma);
+
+    std::vector<std::string> tx;
+    engine.set_callbacks([&](const std::string& line) { tx.push_back(line); }, nullptr);
+    engine.process_command("CAUNOK");
+    EXPECT_FALSE(engine.snapshot().t2s_charge_auth);
+
+    // 2. E:0001 lock failure from State:A auto-clears to E:0000 + State:A on unplug
+    greenup::sim::FaultInjectionFlags flags{};
+    flags.lock_jam = true;
+    engine.set_fault_flags(flags);
+    engine.plug_t2s(32);
+    engine.process_command("RFIDIdLP:AABBCCDD");
+    engine.process_command("RFIDA:1");
+    engine.process_command("RFIDId:AABBCCDD");
+    EXPECT_EQ(engine.snapshot().state, greenup::ChargerState::R);
+    EXPECT_EQ(engine.snapshot().error_code, 1);
+    flags.lock_jam = false;
+    engine.set_fault_flags(flags);
+    engine.unplug_t2s();
+    EXPECT_EQ(engine.snapshot().state, greenup::ChargerState::A);
+    EXPECT_EQ(engine.snapshot().error_code, 0);
+
+    // 3. Single WT: summary across State:K inhibit-unlock lifecycle (no duplicate WT on exit)
+    engine.plug_t2s(32);
+    engine.process_command("RFIDIdLP:AABBCCDD");
+    engine.process_command("RFIDA:1");
+    engine.process_command("RFIDId:AABBCCDD");
+    engine.process_command("CAUOK");
+    engine.ev_request_charge();
+    ASSERT_EQ(engine.snapshot().state, greenup::ChargerState::E);
+    tx.clear();
+    engine.process_command("RFIDA:4");
+    engine.ev_suspend_charge();
+    engine.process_command("CAUNOK");
+    ASSERT_EQ(engine.snapshot().state, greenup::ChargerState::K);
+    engine.process_command("RFIDA:3");
+    EXPECT_EQ(engine.snapshot().state, greenup::ChargerState::A);
+    int wt_count = 0;
+    for (const auto& l : tx) {
+        if (l.rfind("WT:", 0) == 0) {
+            ++wt_count;
+        }
+    }
+    EXPECT_EQ(wt_count, 1);
+    EXPECT_TRUE(has_line(tx, "SBF:0"));
+
+    // 4. Unplug from State:N routes through State:B -> State:L -> State:A
+    engine.process_command("RFIDIdLP:AABBCCDD");
+    engine.process_command("RFIDA:1");
+    engine.process_command("RFIDId:AABBCCDD");
+    engine.process_command("CAUOK");
+    engine.ev_request_ventilation();
+    ASSERT_EQ(engine.snapshot().state, greenup::ChargerState::N);
+    tx.clear();
+    engine.unplug_t2s();
+    EXPECT_EQ(engine.snapshot().state, greenup::ChargerState::A);
+    EXPECT_TRUE(has_line(tx, "State:B"));
+    EXPECT_TRUE(has_line(tx, "State:L"));
+    EXPECT_TRUE(has_line(tx, "State:A"));
 }
 
 } // namespace

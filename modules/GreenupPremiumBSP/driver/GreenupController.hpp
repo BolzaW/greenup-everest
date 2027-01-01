@@ -46,7 +46,7 @@ struct ControllerConfig {
     ModbusParity modbus_parity{ModbusParity::Auto};
 
     // Timing parameters (overridable in unit tests for fast deterministic execution)
-    int command_timeout_ms{500};
+    int command_timeout_ms{1500};
     int unlock_timeout_ms{8000};
     int bootloader_wait_ms{2000};
     int keepalive_interval_ms{5000};

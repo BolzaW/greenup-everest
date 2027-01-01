@@ -708,4 +708,65 @@ TEST(Fm6SimulatorEngineTest, Fm6BootAuthBugSingleWtInStateKAndAutoClearE0001AndS
     EXPECT_TRUE(has_line(tx, "State:A"));
 }
 
+TEST(Fm6SimulatorEngineTest, RebootClampsCcelDownToCcs) {
+    greenup::sim::BoardConfig cfg{};
+    cfg.reference = "058000";
+    cfg.initial_fm = 6;
+    cfg.ccs = 20;
+    cfg.ccel = 32; // exceeds hardware rating -> must be clamped to 20 on boot
+    greenup::sim::Fm6BoardEngine engine(cfg);
+    EXPECT_EQ(engine.snapshot().ccel, 20);
+    EXPECT_EQ(engine.snapshot().eeprom_writes, 1);
+
+    // Simulating a host sending CCEl:32 on a 20A board followed by reboot -> clamped back to 20 with an EEPROM write
+    engine.process_command("RaspberryPiModeOK");
+    engine.process_command("CCEl:32");
+    EXPECT_EQ(engine.snapshot().ccel, 32);
+    const int writes_before = engine.snapshot().eeprom_writes;
+    engine.reboot();
+    EXPECT_EQ(engine.snapshot().ccel, 20);
+    EXPECT_EQ(engine.snapshot().eeprom_writes, writes_before + 1);
+}
+
+TEST(Fm6SimulatorEngineTest, DomStopRoutesThroughStateFAndSupportsResidualRfidaf2) {
+    greenup::sim::BoardConfig cfg{};
+    cfg.reference = "058012";
+    cfg.initial_fm = 6;
+    cfg.dom_enabled = true;
+    greenup::sim::Fm6BoardEngine engine(cfg);
+    std::vector<std::string> tx;
+    engine.set_callbacks([&](const std::string& line) { tx.push_back(line); }, nullptr);
+
+    engine.process_command("RaspberryPiModeOK");
+    engine.plug_dom();
+    engine.process_command("RFIDIdLP:DOM_TEST");
+    engine.process_command("RFIDA:1");
+    engine.process_command("RFIDId:DOM_TEST");
+    engine.process_command("CAUOK");
+    ASSERT_EQ(engine.snapshot().state, greenup::ChargerState::H);
+
+    // Stopping DOM via RFIDA:3 from State:H routes through State:F before State:A
+    tx.clear();
+    engine.process_command("RFIDA:3");
+    EXPECT_EQ(engine.snapshot().state, greenup::ChargerState::A);
+    const auto it_f = std::find(tx.begin(), tx.end(), "State:F");
+    const auto it_a = std::find(tx.begin(), tx.end(), "State:A");
+    ASSERT_NE(it_f, tx.end());
+    ASSERT_NE(it_a, tx.end());
+    EXPECT_LT(it_f, it_a);
+
+    // One-shot residual RFIDAF:2 right after RFIDIdLP echo
+    tx.clear();
+    engine.inject_residual_rfidaf2_next_lp();
+    engine.process_command("RFIDIdLP:NEXT_TAG");
+    EXPECT_TRUE(has_line(tx, "RFIDIdLP:NEXT_TAG"));
+    EXPECT_TRUE(has_line(tx, "RFIDAF:2"));
+
+    // Subsequent RFIDIdLP does NOT emit another residual RFIDAF:2
+    tx.clear();
+    engine.process_command("RFIDIdLP:NEXT_TAG2");
+    EXPECT_TRUE(has_line(tx, "RFIDIdLP:NEXT_TAG2"));
+    EXPECT_FALSE(has_line(tx, "RFIDAF:2"));
+}
+
 } // namespace

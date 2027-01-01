@@ -10,6 +10,7 @@
 #include <dirent.h>
 #include <fcntl.h>
 #include <poll.h>
+#include <sys/file.h>
 #include <termios.h>
 #include <unistd.h>
 
@@ -52,6 +53,14 @@ bool GreenupSerialTransport::open(const std::string& device_path, int baud_rate)
         return false;
     }
 
+    // Acquire an exclusive advisory lock so concurrent dual-point driver instances
+    // never interleave writes or split reads on the same serial port during discovery.
+    // flock() is automatically released by the kernel even on SIGTERM/SIGKILL.
+    if (::flock(fd, LOCK_EX | LOCK_NB) != 0) {
+        ::close(fd);
+        return false;
+    }
+
     struct termios tty {};
     if (::tcgetattr(fd, &tty) != 0) {
         ::close(fd);
@@ -85,6 +94,7 @@ bool GreenupSerialTransport::open(const std::string& device_path, int baud_rate)
 
 void GreenupSerialTransport::close() {
     if (fd_ >= 0) {
+        (void)::flock(fd_, LOCK_UN);
         ::close(fd_);
         fd_ = -1;
     }

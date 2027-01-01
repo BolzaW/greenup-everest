@@ -839,10 +839,17 @@ TEST(GreenupStateMapperTest, RfidAuthFeedbackClearsArmedBadgeAfterOcppctoTimeout
     mapper.on_auth_processing("CAFEBABE");
     EXPECT_TRUE(rec.commands.empty());
 
-    // 2. OCPPCTO expires on the ATmega -> emits RFIDAF:2 in State:A WITHOUT re-emitting OCPPStatus:Available
+    // 2. Stale RFIDAF:2 arriving before RFIDA:1 echo must NOT disarm the badge or allow duplicate RFIDA:1
+    mapper.on_frame(parse_frame("RFIDAF:2"));
+    rec.clear_records();
+    mapper.on_auth_used_to_start("DEADBEEF");
+    EXPECT_TRUE(rec.commands.empty());
+
+    // 3. Once RFIDA:1 is echoed, OCPPCTO expiration emits RFIDAF:2 in State:A WITHOUT re-emitting OCPPStatus:Available
+    mapper.on_frame(parse_frame("RFIDA:1"));
     mapper.on_frame(parse_frame("RFIDAF:2"));
 
-    // 3. Subsequent badge or RemoteStart MUST now be accepted immediately
+    // 4. Subsequent badge or RemoteStart MUST now be accepted immediately
     rec.clear_records();
     mapper.on_auth_processing("CAFEBABE");
     ASSERT_EQ(rec.commands.size(), 2U);
@@ -858,6 +865,67 @@ TEST(GreenupStateMapperTest, RfidAuthFeedbackClearsArmedBadgeAfterOcppctoTimeout
     EXPECT_EQ(rec.commands[0].first, "RFIDIdLP:REMOTE");
     EXPECT_EQ(rec.commands[1].first, "RFIDA:1");
     EXPECT_EQ(rec.commands[2].first, "RFIDId:REMOTE");
+}
+
+TEST(GreenupStateMapperTest, DomTeardownDoesNotAbortPreemptingOrActiveT2sSession) {
+    RecordedActions rec;
+    GreenupStateMapper mapper(rec.make_callbacks(), DomSocketMode::Evse);
+    mapper.on_connected(make_default_identity(ChargerState::A));
+    mapper.t2s_enable(true);
+    mapper.dom_enable(true);
+
+    // Start DOM session in State:H, then detect T2S plug-in via polled CP:9
+    mapper.on_frame(parse_frame("State:H"));
+    mapper.on_frame(parse_frame("CP:9"));
+
+    // Preempt DOM with T2S PWM -> emits CAUNOK + RFIDA:3 once to stop DOM
+    rec.clear_records();
+    mapper.t2s_pwm_on(53.33);
+    ASSERT_EQ(rec.commands.size(), 2U);
+    EXPECT_EQ(rec.commands[0].first, "CAUNOK");
+    EXPECT_EQ(rec.commands[1].first, "RFIDA:3");
+
+    // Intermediate State:F on H -> F -> A MUST NOT drop T2S CP back to A or re-send CAUOK
+    rec.clear_records();
+    mapper.on_frame(parse_frame("State:F"));
+    EXPECT_TRUE(rec.commands.empty());
+    for (const auto& ev : rec.events) {
+        EXPECT_FALSE(ev.first == TargetSlot::BoardSupport && ev.second == BspEventKind::A);
+    }
+
+    // Board returns to State:A -> completes preemption (queues REMOTE badge for T2S)
+    rec.clear_records();
+    mapper.on_frame(parse_frame("State:A"));
+    ASSERT_EQ(rec.commands.size(), 3U);
+    EXPECT_EQ(rec.commands[0].first, "RFIDIdLP:REMOTE");
+    EXPECT_EQ(rec.commands[1].first, "RFIDA:1");
+    EXPECT_EQ(rec.commands[2].first, "RFIDId:REMOTE");
+
+    // Late DOM teardown calls arriving before or after State:B MUST NOT emit global CAUNOK / RFIDA:3
+    rec.clear_records();
+    mapper.dom_cp_state_x1();
+    mapper.dom_cp_state_f();
+    mapper.dom_allow_power_on(false);
+    mapper.dom_enable(false);
+    EXPECT_TRUE(rec.commands.empty());
+
+    mapper.on_frame(parse_frame("State:B"));
+    rec.clear_records();
+    mapper.dom_cp_state_x1();
+    mapper.dom_cp_state_f();
+    mapper.dom_allow_power_on(false);
+    mapper.dom_enable(false);
+    EXPECT_TRUE(rec.commands.empty());
+}
+
+TEST(GreenupStateMapperTest, ParsesRfidEchoFramesForFlowControl) {
+    const auto lp = parse_frame("RFIDIdLP:A00D0001");
+    EXPECT_EQ(lp.type, FrameType::RfidIdLpEcho);
+    EXPECT_EQ(lp.text_value, "A00D0001");
+
+    const auto id = parse_frame("RFIDId:REMOTE");
+    EXPECT_EQ(id.type, FrameType::RfidIdEcho);
+    EXPECT_EQ(id.text_value, "REMOTE");
 }
 
 } // namespace

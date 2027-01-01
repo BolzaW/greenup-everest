@@ -36,6 +36,7 @@ jobs:
           mkdir -p coverage-report
           gcovr -r . build-cov \
             --filter 'modules/' \
+            --gcov-ignore-parse-errors=negative_hits.warn_once_per_file \
             --txt \
             --html-details coverage-report/index.html
 

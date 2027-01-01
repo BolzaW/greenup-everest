@@ -366,13 +366,24 @@ void GreenupStateMapper::on_frame(const ParsedFrame& frame) {
         case FrameType::OcppStatus:
             handle_ocpp_status_locked(frame.ocpp_status, cb);
             break;
+        case FrameType::RfidAuthEcho:
+            if (frame.int_value == 1) {
+                t2s_rfida1_echoed_ = true;
+            }
+            break;
         case FrameType::RfidAuthFeedback:
             // When a pre-plug badge expires after OCPPCTO (or is released back to idle), the ATmega emits RFIDAF:2/3
             // in State:A without re-emitting OCPPStatus:Available. Clear in-flight badge flags so subsequent badges
             // and RemoteStart commands are never blocked.
+            // However, a residual RFIDAF:2 emitted before the current badge's RFIDA:1 echo cannot be an OCPPCTO
+            // timeout; ignoring it prevents duplicate RFIDA:1 emissions that abort sessions in State:B.
             if (state_ == ChargerState::A && (frame.int_value == 2 || frame.int_value == 3)) {
+                if (frame.int_value == 2 && (rfid_lp_sent_ || t2s_badge_armed_) && !t2s_rfida1_echoed_) {
+                    break;
+                }
                 rfid_lp_sent_ = false;
                 t2s_badge_armed_ = false;
+                t2s_rfida1_echoed_ = false;
                 t2s_remote_badge_pending_ = false;
                 dom_remote_badge_pending_ = false;
             }
@@ -555,6 +566,7 @@ void GreenupStateMapper::handle_state_transition_locked(ChargerState new_state, 
         t2s_preparing_ = false;
         rfid_lp_sent_ = false;
         t2s_badge_armed_ = false;
+        t2s_rfida1_echoed_ = false;
         t2s_remote_badge_pending_ = false;
 
         set_t2s_relay_locked(false, cb);
@@ -614,12 +626,17 @@ void GreenupStateMapper::handle_state_transition_locked(ChargerState new_state, 
         break;
 
     case ChargerState::F:
-        set_t2s_relay_locked(false, cb);
-        emit_t2s_cp_locked(BspEventKind::A, cb);
+        // During DOM -> T2S preemption, real hardware routes H -> F -> A before completing the handoff.
+        // Keep T2S Preparing intact and do not re-authorize DOM while exiting State:F.
+        if (!t2s_preempt_from_dom_pending_) {
+            set_t2s_relay_locked(false, cb);
+            emit_t2s_cp_locked(BspEventKind::A, cb);
+        }
         set_dom_relay_locked(false, cb);
         emit_dom_cp_locked(BspEventKind::B, cb);
 
-        if (dom_remote_badge_pending_ || (dom_enabled_ && dom_pwm_running_)) {
+        if (!t2s_preempt_from_dom_pending_ && !t2s_preparing_ &&
+            (dom_remote_badge_pending_ || (dom_enabled_ && dom_pwm_running_))) {
             dom_remote_badge_pending_ = false;
             cb.commands.emplace_back(std::string(cmd::kChargeAuthOk), false);
         }
@@ -627,8 +644,10 @@ void GreenupStateMapper::handle_state_transition_locked(ChargerState new_state, 
 
     case ChargerState::G:
     case ChargerState::H:
-        set_t2s_relay_locked(false, cb);
-        emit_t2s_cp_locked(BspEventKind::A, cb);
+        if (!t2s_preempt_from_dom_pending_) {
+            set_t2s_relay_locked(false, cb);
+            emit_t2s_cp_locked(BspEventKind::A, cb);
+        }
         emit_dom_cp_locked(BspEventKind::C, cb);
         set_dom_relay_locked(true, cb);
         break;
@@ -961,8 +980,12 @@ void GreenupStateMapper::dom_enable(bool enabled) {
             dom_pwm_running_ = false;
             dom_cached_duty_.reset();
             driver_initiated_dom_stop_ = true;
-            cb.commands.emplace_back(std::string(cmd::kChargeAuthNok), false);
-            if (state_ == ChargerState::A) {
+            const bool t2s_owns_board = t2s_preempt_from_dom_pending_ || t2s_remote_badge_pending_ ||
+                                        is_t2s_locked_state(state_) || (t2s_preparing_ && t2s_pwm_running_);
+            if (!t2s_owns_board) {
+                cb.commands.emplace_back(std::string(cmd::kChargeAuthNok), false);
+            }
+            if (state_ == ChargerState::A && !t2s_owns_board) {
                 dom_pending_disable_ = false;
                 cb.commands.emplace_back(std::string(cmd::kDomDisable), false);
             } else {
@@ -1016,7 +1039,10 @@ void GreenupStateMapper::dom_cp_state_x1() {
         if (!connected_) {
             return;
         }
-        if (state_ == ChargerState::F || is_dom_energized_state(state_) || state_ == ChargerState::O) {
+        const bool t2s_owns_board = t2s_preempt_from_dom_pending_ || t2s_remote_badge_pending_ ||
+                                    is_t2s_locked_state(state_) || (t2s_preparing_ && t2s_pwm_running_);
+        if (!t2s_owns_board &&
+            (state_ == ChargerState::F || is_dom_energized_state(state_) || state_ == ChargerState::O)) {
             driver_initiated_dom_stop_ = true;
             cb.commands.emplace_back(std::string(cmd::kChargeAuthNok), false);
             cb.commands.emplace_back(format_rfid_auth(3), false);
@@ -1036,6 +1062,11 @@ void GreenupStateMapper::dom_cp_state_f() {
         dom_cached_duty_.reset();
         driver_initiated_dom_stop_ = true;
         if (!connected_) {
+            return;
+        }
+        const bool t2s_owns_board = t2s_preempt_from_dom_pending_ || t2s_remote_badge_pending_ ||
+                                    is_t2s_locked_state(state_) || (t2s_preparing_ && t2s_pwm_running_);
+        if (t2s_owns_board) {
             return;
         }
         cb.commands.emplace_back(std::string(cmd::kChargeAuthNok), false);
@@ -1061,9 +1092,11 @@ void GreenupStateMapper::dom_allow_power_on(bool allow) {
         if (!connected_ || !dom_enabled_) {
             return;
         }
-        if (allow && dom_pwm_running_) {
+        const bool t2s_owns_board = t2s_preempt_from_dom_pending_ || t2s_remote_badge_pending_ ||
+                                    is_t2s_locked_state(state_) || (t2s_preparing_ && t2s_pwm_running_);
+        if (allow && dom_pwm_running_ && !t2s_owns_board) {
             cb.commands.emplace_back(std::string(cmd::kChargeAuthOk), false);
-        } else if (!allow && !dom_pwm_running_ && is_dom_energized_state(state_)) {
+        } else if (!allow && !dom_pwm_running_ && !t2s_owns_board && is_dom_energized_state(state_)) {
             cb.commands.emplace_back(std::string(cmd::kChargeAuthNok), false);
         }
     }
@@ -1078,6 +1111,7 @@ void GreenupStateMapper::on_auth_processing(std::string_view uid) {
             return;
         }
         rfid_lp_sent_ = true;
+        t2s_rfida1_echoed_ = false;
         cb.commands.emplace_back(format_rfid_id_lp(uid), false);
         cb.commands.emplace_back(format_rfid_auth(5), false);
     }
@@ -1096,6 +1130,7 @@ void GreenupStateMapper::on_auth_accepted(std::string_view uid, bool target_is_t
                 return;
             }
             t2s_badge_armed_ = true;
+            t2s_rfida1_echoed_ = false;
             if (!rfid_lp_sent_) {
                 cb.commands.emplace_back(format_rfid_id_lp(uid), false);
             }
@@ -1146,6 +1181,7 @@ void GreenupStateMapper::on_auth_used_to_start(std::string_view uid) {
         }
         if (state_ == ChargerState::A && !badge_sequence_in_flight_locked()) {
             t2s_badge_armed_ = true;
+            t2s_rfida1_echoed_ = false;
             if (!rfid_lp_sent_) {
                 cb.commands.emplace_back(format_rfid_id_lp(uid), false);
             }

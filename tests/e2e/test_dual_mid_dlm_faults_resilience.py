@@ -16,10 +16,10 @@ from tests.e2e.sim_env import SimEnvironment  # noqa: E402
 
 class DualMidDlmFaultsResilienceE2ETest(unittest.TestCase):
     def test_dual_point_swapped_sides_bootloader_dlm_and_concurrent_sessions(self):
-        """Dual 058048 with swapped ttyUSB0/1 + bootloader + FM:1->FM:6 + dlm_meter + isolated Right/Left charges."""
+        """Dual 058049 with swapped ttyUSB0/1 + bootloader + FM:1->FM:6 + dlm_meter + isolated Right/Left charges."""
         with SimEnvironment(
             profile="dual",
-            model="058048",
+            model="058049",
             swap_sides=True,
             bootloader=True,
             initial_fm=1,
@@ -33,6 +33,9 @@ class DualMidDlmFaultsResilienceE2ETest(unittest.TestCase):
             assert env.sim is not None and env.ocpp is not None
 
             # Both boards exit bootloader, switch to FM:6, and re-enable ModbusEMA/ModbusDLMA
+            from tests.e2e.sim_env import is_hil_real_timings_enabled
+
+            boot_wait_s = 45.0 if is_hil_real_timings_enabled() else 20.0
             snap_r = env.sim.wait_for(
                 lambda s: (
                     not s.get("in_bootloader")
@@ -41,7 +44,7 @@ class DualMidDlmFaultsResilienceE2ETest(unittest.TestCase):
                     and s.get("modbus_dlma") is True
                 ),
                 side="right",
-                timeout=20.0,
+                timeout=boot_wait_s,
                 desc="Right board (Side:49) bootloader recovery & DLM provisioning",
             )
             snap_l = env.sim.wait_for(
@@ -52,7 +55,7 @@ class DualMidDlmFaultsResilienceE2ETest(unittest.TestCase):
                     and s.get("modbus_dlma") is True
                 ),
                 side="left",
-                timeout=20.0,
+                timeout=boot_wait_s,
                 desc="Left board (Side:48) bootloader recovery & DLM provisioning",
             )
             # Confirm side swap discovery worked: Side:49 is ttyUSB1, Side:48 is ttyUSB0
@@ -123,9 +126,14 @@ class DualMidDlmFaultsResilienceE2ETest(unittest.TestCase):
             env.sim.wait_for(lambda s: s.get("fm") == 6, desc="FM:6 ready")
 
             # 1. Fault E:0007 (contactor weld, State:S) -> OCPP Faulted -> clear -> Available
+            # Real hardware latches critical State:S faults until reboot/reset.
+            from tests.e2e.sim_env import is_hil_real_timings_enabled
+
             env.sim.fault(code=7, state="S")
             env.ocpp.wait_for_status(1, "Faulted", cp_id=env.cp_id, timeout=15.0)
             env.sim.clear_fault()
+            if is_hil_real_timings_enabled():
+                env.sim.reboot()
             env.ocpp.wait_for_status(1, "Available", cp_id=env.cp_id, timeout=15.0)
             # Let EvseManager's Charger loop finish its error-shutdown tick before the next plug-in
             time.sleep(0.5)
@@ -158,6 +166,8 @@ class DualMidDlmFaultsResilienceE2ETest(unittest.TestCase):
             env.ocpp.wait_for_status(1, "Faulted", cp_id=env.cp_id, timeout=15.0)
             env.sim.inject_flag(rcd_selftest_fail=False)
             env.sim.clear_fault()
+            if is_hil_real_timings_enabled():
+                env.sim.reboot()
             env.sim.unplug()
             env.ocpp.wait_for_status(1, "Available", cp_id=env.cp_id, timeout=15.0)
             time.sleep(0.5)

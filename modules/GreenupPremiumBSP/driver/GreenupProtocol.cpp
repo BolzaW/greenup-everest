@@ -450,6 +450,16 @@ ParsedFrame parse_frame(std::string_view raw_line) {
         }
         return frame;
     }
+    if (key == "RFIDIdLP") {
+        frame.type = FrameType::RfidIdLpEcho;
+        frame.text_value = std::string(val);
+        return frame;
+    }
+    if (key == "RFIDId") {
+        frame.type = FrameType::RfidIdEcho;
+        frame.text_value = std::string(val);
+        return frame;
+    }
     if (key == "RFIDE") {
         int v = 0;
         if (parse_int(val, v)) {
@@ -810,6 +820,13 @@ std::string format_set_current(int amps, int min_safe_A, int max_ccs_A) {
     const int clamped = std::clamp(amps, lower, upper);
     char buf[16];
     std::snprintf(buf, sizeof(buf), "CC:%02d", clamped);
+    return std::string(buf);
+}
+
+std::string format_eeprom_current_limit(int amps) {
+    const int clamped = std::clamp(amps, 8, 32);
+    char buf[16];
+    std::snprintf(buf, sizeof(buf), "CCEl:%02d", clamped);
     return std::string(buf);
 }
 

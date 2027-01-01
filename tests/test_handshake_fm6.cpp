@@ -136,6 +136,11 @@ TEST(GreenupHandshakeFm6Test, ZeroEepromWritesWhenBoardAlreadyConfiguredAndModbu
     EXPECT_TRUE(id.modbus_ema);
     EXPECT_FALSE(id.modbus_dlma);
     EXPECT_EQ(sim.snapshot().eeprom_writes, 0);
+    // Fail-closed RAM guard: handshake sends CAUNOK when idle in State:A with zero EEPROM wear
+    const auto cmds = sim.snapshot().rx_commands;
+    EXPECT_NE(std::find(cmds.begin(), cmds.end(), "CAUNOK"), cmds.end());
+    EXPECT_FALSE(sim.snapshot().t2s_charge_auth);
+    EXPECT_FALSE(sim.snapshot().dom_charge_auth);
 
     ctrl.stop();
     sim.stop();

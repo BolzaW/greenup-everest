@@ -248,6 +248,7 @@ inline constexpr std::array<uint8_t, 7> kBootloaderExitSequence = {0x1B, 0x01, 0
 inline constexpr uint8_t kBootloaderEscByte = 0x1B;
 
 /// Official Pro `FM:6` command constants (no `\r` suffix; transport appends `\r`).
+/// Note: `CAU?` (mutates charge authorization when T2S/DOM flags diverge) and `OCPPPS?` are intentionally omitted.
 namespace cmd {
 inline constexpr std::string_view kRaspberryPiModeOk = "RaspberryPiModeOK";
 inline constexpr std::string_view kSoftwareVersionQuery = "SoftwareVersion?";
@@ -322,7 +323,7 @@ bool is_high_frequency_telemetry(FrameType type);
 /// Parses one trimmed or untrimmed ASCII line received from the ATmega2560.
 ParsedFrame parse_frame(std::string_view raw_line);
 
-/// Clamps `amps` to `[max(min_safe_A, 7), min(max_ccs_A, 32)]` and formats strictly as `CC:%02d`.
+/// Clamps `amps` to `[max(min_safe_A, 8), min(max_ccs_A, 32)]` and formats strictly as `CC:%02d`.
 std::string format_set_current(int amps, int min_safe_A, int max_ccs_A);
 
 /// Converts an IEC 61851-1 PWM duty cycle (percent) to a clamped integer current in Amperes.

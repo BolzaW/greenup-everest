@@ -91,7 +91,7 @@ Configuration
   board side filter for dual-point stations.
 - ``baud_rate`` *(integer, default ``115200``)*: UART baud rate.
 - ``min_current_A`` *(integer, default ``8``)*: minimum safe charging current
-  in Amperes (enforces ``>= 7 A`` in single-phase and ``>= 13 A`` in
+  in Amperes (enforces ``>= 8 A`` in single-phase and ``>= 13 A`` in
   three-phase).
 - ``nominal_voltage_V`` *(number, default ``230.0``)*: fallback phase-to-neutral
   RMS voltage when no MID RS485 meter is present.

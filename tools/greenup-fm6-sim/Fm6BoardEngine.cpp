@@ -338,7 +338,7 @@ void Fm6BoardEngine::process_command(const std::string& cmd_line) {
     }
 
     if (cmd_line == "BTOK") {
-        // `supervisor_commands.cpp:890-898` calls factoryResetEEPROM()
+        // Stock firmware resets EEPROM operating mode and calendar current limit on BT toggle
         bt_enabled_ = true;
         fm_eeprom_ = 0xFF;
         ccel_ = ccs_;
@@ -347,7 +347,7 @@ void Fm6BoardEngine::process_command(const std::string& cmd_line) {
         return;
     }
     if (cmd_line == "BTNOK") {
-        // `supervisor_commands.cpp:898-905` calls factoryResetEEPROM()
+        // Stock firmware resets EEPROM operating mode and calendar current limit on BT toggle
         bt_enabled_ = false;
         fm_eeprom_ = 0xFF;
         ccel_ = ccs_;
@@ -537,7 +537,7 @@ void Fm6BoardEngine::process_command(const std::string& cmd_line) {
     }
 
     if (cmd_line == "Unlock") {
-        // Matches `supervisor_commands.cpp:789-867`
+        // Stop active charge ramp if needed, emit session summary, unlock T2S, and return to State:A
         if (state_ == ChargerState::D || state_ == ChargerState::E) {
             t2s_contactor_closed_ = false;
             emit_line_locked("State:W");
@@ -771,7 +771,7 @@ void Fm6BoardEngine::close_t2s_finish_locked(std::chrono::steady_clock::time_poi
 }
 
 void Fm6BoardEngine::close_t2s_during_charge_locked(std::chrono::steady_clock::time_point now) {
-    // Matches `charge_stop.cpp:321-413`
+    // Enter transient State:W stop ramp before opening contactor and unlocking
     if (rfid_enabled_ && rfida_ == 1) {
         return;
     }
@@ -1309,7 +1309,7 @@ void Fm6BoardEngine::emit_session_summary_locked(bool is_domestic, std::chrono::
 }
 
 void Fm6BoardEngine::emit_telemetry_locked() {
-    // Matches `current_monitor.cpp:377-392` and `periodic_tasks.cpp:451-518`
+    // 1 Hz charge current and external RS485 meter telemetry frames
     if (is_t2s_active_charge(state_) || is_dom_active_charge(state_)) {
         if (!cph_logged_) {
             emit_line_locked(std::string("CPh:") +

@@ -74,11 +74,15 @@ std::vector<std::string_view> split_semicolon(std::string_view sv) {
 
 std::string sanitize_uid(std::string_view uid) {
     std::string out;
-    out.reserve(uid.size());
+    out.reserve(std::max<size_t>(uid.size(), 4));
     for (unsigned char ch : uid) {
         if (std::isalnum(ch) || ch == '-' || ch == '_') {
             out.push_back(static_cast<char>(std::toupper(ch)));
         }
+    }
+    // The ATmega2560 ignores RFIDIdLP and aborts RFIDId when the payload is shorter than 3 characters.
+    if (out.size() < 4) {
+        out.insert(0, 4 - out.size(), '0');
     }
     return out;
 }
@@ -801,7 +805,7 @@ ParsedFrame parse_frame(std::string_view raw_line) {
 }
 
 std::string format_set_current(int amps, int min_safe_A, int max_ccs_A) {
-    const int lower = std::max(min_safe_A, 7);
+    const int lower = std::max(min_safe_A, 8);
     const int upper = std::max(lower, std::min(max_ccs_A, 32));
     const int clamped = std::clamp(amps, lower, upper);
     char buf[16];
@@ -820,7 +824,7 @@ std::optional<int> duty_cycle_to_current_A(double duty_percent, int min_safe_A, 
         raw_amps = (duty_percent - 64.0) * 2.5;
     }
     const int rounded = static_cast<int>(std::floor(raw_amps + 0.05));
-    const int lower = std::max(min_safe_A, 7);
+    const int lower = std::max(min_safe_A, 8);
     const int upper = std::max(lower, std::min(max_ccs_A, 32));
     return std::clamp(rounded, lower, upper);
 }

@@ -19,7 +19,7 @@ config:
     maximum: 230400
     default: 115200
   min_current_A:
-    description: Safety minimum current limit in Amperes (8A KitCom official floor, 7A minimum in single-phase)
+    description: Safety minimum current limit in Amperes (enforces >= 8A single-phase and >= 13A three-phase hardware floors)
     type: integer
     minimum: 6
     maximum: 32

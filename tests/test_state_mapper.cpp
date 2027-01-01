@@ -823,5 +823,42 @@ TEST(GreenupStateMapperTest, HandlesOcppFrontButtonStopAndIgnoresIdlePress) {
     EXPECT_EQ(rec.local_stops[0], TargetSlot::DomBoardSupport);
 }
 
+TEST(GreenupStateMapperTest, RfidAuthFeedbackClearsArmedBadgeAfterOcppctoTimeout) {
+    RecordedActions rec;
+    GreenupStateMapper mapper(rec.make_callbacks(), DomSocketMode::Disabled);
+    mapper.on_connected(make_default_identity(ChargerState::A));
+
+    // 1. Tap-first badge accepted before any vehicle is plugged in -> arms t2s_badge_armed_
+    rec.clear_records();
+    mapper.on_auth_processing("DEADBEEF");
+    mapper.on_auth_accepted("DEADBEEF", true);
+    mapper.on_frame(parse_frame("OCPPStatus:Preparing"));
+
+    // While armed, a duplicate processing/accepted event is suppressed
+    rec.clear_records();
+    mapper.on_auth_processing("CAFEBABE");
+    EXPECT_TRUE(rec.commands.empty());
+
+    // 2. OCPPCTO expires on the ATmega -> emits RFIDAF:2 in State:A WITHOUT re-emitting OCPPStatus:Available
+    mapper.on_frame(parse_frame("RFIDAF:2"));
+
+    // 3. Subsequent badge or RemoteStart MUST now be accepted immediately
+    rec.clear_records();
+    mapper.on_auth_processing("CAFEBABE");
+    ASSERT_EQ(rec.commands.size(), 2U);
+    EXPECT_EQ(rec.commands[0].first, "RFIDIdLP:CAFEBABE");
+    EXPECT_EQ(rec.commands[1].first, "RFIDA:5");
+
+    // 4. RFIDAF:3 in State:A also clears in-flight badge state so RemoteStart works
+    mapper.on_frame(parse_frame("RFIDAF:3"));
+    mapper.on_frame(parse_frame("OCPPStatus:Preparing-T2S"));
+    rec.clear_records();
+    mapper.t2s_pwm_on(26.67);
+    ASSERT_EQ(rec.commands.size(), 3U);
+    EXPECT_EQ(rec.commands[0].first, "RFIDIdLP:REMOTE");
+    EXPECT_EQ(rec.commands[1].first, "RFIDA:1");
+    EXPECT_EQ(rec.commands[2].first, "RFIDId:REMOTE");
+}
+
 } // namespace
 } // namespace greenup::test

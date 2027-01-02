@@ -88,7 +88,7 @@ It provides two native EVerest C++17 modules:
 - **`tools/ocpp_bench.py`** — Interactive **OCPP 1.6J / 2.0.1 CSMS test bench** written in pure Python stdlib (zero `pip` dependencies, runs on Linux/WSL and Windows). Supports `remote_start`, `remote_stop`, `limit`, `unlock`, `availability`, `trigger`, `reset`, `auth_tag`, `--protocol ocpp2.0.1`, and full JSON frame logging.
 - **`scripts/run_sim_env.sh`** — One-command launcher that spins up Mosquitto, `greenup-fm6-sim`, `everest-core` (`manager`), and `ocpp_bench.py` in an isolated workspace.
 - **Automated tests**:
-  - **64 C++ unit & PTY integration tests** (`tests/`, GoogleTest + `ctest`) covering protocol parsing, `FM:6` handshake, state machine, MID/fallback energy integration, RFID USB/Wiegand decoding, and the 5-scenario regression matrix, plus `OcppBenchTest` for the OCPP 1.6J / 2.0.1 test bench.
+  - **73 C++ unit & PTY integration tests** (`tests/`, GoogleTest + `ctest`) covering protocol parsing, `FM:6` handshake, state machine, MID/fallback energy integration, RFID USB/Wiegand decoding, and the 5-scenario regression matrix, plus `OcppBenchTest` for the OCPP 1.6J / 2.0.1 test bench.
   - **Full-stack E2E tests** (`tests/e2e/`) exercising real `everest-core` + `OCPPmulti` (both **OCPP 1.6J** and **OCPP 2.0.1**) + `EvseManager` + `Auth` + `EnergyManager` + `GreenupPremiumBSP` + `GreenupRfidReader` against `greenup-fm6-sim` and `ocpp_bench.py`.
 - **HIL validation**: Validated **14 / 14** on a real Legrand Green'up Premium `0 580 01` with a **059056 communication kit** (Raspberry Pi 3B+) running Debian 13 Trixie 64-bit — see [docs/TEST_PLAN_HIL_058001.md](docs/TEST_PLAN_HIL_058001.md) and archived logs in [docs/logs/hil_058001_2026-12-22.txt](docs/logs/hil_058001_2026-12-22.txt).
 
@@ -115,7 +115,7 @@ To install the modules into your `everest-core` `dist/` and run the full E2E tes
 cmake --install build --prefix /path/to/everest-core/build/dist
 
 EVEREST_CORE_DIST_DIR=/path/to/everest-core/build/dist \
-GREENUP_SIM_BIN="$PWD/build/tools/greenup-fm6-sim/greenup-fm6-sim" \
+GREENUP_FM6_SIM_BIN="$PWD/build/tools/greenup-fm6-sim/greenup-fm6-sim" \
   python3 -m unittest discover -s tests/e2e -p 'test_*.py' -v
 ```
 
@@ -254,7 +254,7 @@ Key parameters to adjust before first run:
    - In the YAML config, `unlock_when_deauthorized: true` unlocks automatically on `RemoteStopTransaction` (convenient for home/private setups; set to `false` if a public operator requires re-badging to release the cable).
 3. **Hardware options in `greenup_bsp`**:
    - `three_phase`: `false` (1P) or `true` (3P; automatically overridden when `Reference?` is recognized).
-   - `min_current_A`: `8` by default (`7` allowed on single-phase, `13` minimum enforced in three-phase).
+   - `min_current_A`: `8` by default (`8` A minimum enforced on single-phase, `13` A minimum enforced on three-phase).
    - `dom_socket_mode`: `disabled`, `evse`, or `unmanaged`.
    - `modbus_meter_mode`: `auto` (read-only), `disabled`, `mid_meter`, or `dlm_meter`.
 

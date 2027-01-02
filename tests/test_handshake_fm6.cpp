@@ -819,13 +819,82 @@ TEST(GreenupHandshakeFm6Test, StateRAutoResetRecoversLatchedOvercurrentAndSkipsA
     sim.engine().clear_fault();
     ASSERT_TRUE(wait_until([&]() { return sim.snapshot().state == ChargerState::A; }));
 
-    // 3. E:0010 (overcurrent in State:R) latches in FM:6 -> must trigger Reset and reconnect to State:A
+    // 3. E:0010 (overcurrent in State:R) latches in FM:6 -> must trigger Reset up to state_r_max_auto_resets (2)
+    //    and then stop auto-resetting even though each reboot returns through idle State:A + E:0000.
     sim.engine().inject_fault(10, ChargerState::R);
     ASSERT_TRUE(
-        wait_until([&]() { return connect_count.load() >= 2 && sim.snapshot().state == ChargerState::A; }, 3000));
-    const auto cmds = sim.snapshot().rx_commands;
-    EXPECT_NE(std::find(cmds.begin(), cmds.end(), "Reset"), cmds.end());
+        wait_until([&]() { return connect_count.load() == 2 && sim.snapshot().state == ChargerState::A; }, 3000));
     EXPECT_EQ(sim.snapshot().error_code, 0);
+
+    // Second consecutive fault without a sustained healthy charging session -> attempt 2/2
+    sim.engine().inject_fault(10, ChargerState::R);
+    ASSERT_TRUE(
+        wait_until([&]() { return connect_count.load() == 3 && sim.snapshot().state == ChargerState::A; }, 3000));
+    EXPECT_EQ(sim.snapshot().error_code, 0);
+
+    // Third consecutive fault -> cap reached (2/2), MUST stay latched in State:R without sending another Reset
+    sim.engine().inject_fault(10, ChargerState::R);
+    std::this_thread::sleep_for(std::chrono::milliseconds(220));
+    EXPECT_EQ(connect_count.load(), 3);
+    EXPECT_EQ(sim.snapshot().state, ChargerState::R);
+    EXPECT_EQ(sim.snapshot().error_code, 10);
+
+    const auto cmds = sim.snapshot().rx_commands;
+    EXPECT_EQ(std::count(cmds.begin(), cmds.end(), "Reset"), 2);
+
+    ctrl.stop();
+    sim.stop();
+}
+
+TEST(GreenupHandshakeFm6Test, HotBootActiveChargeStillRampsFirstSmartChargingStepDown) {
+    greenup::sim::BoardConfig sim_cfg{};
+    sim_cfg.initial_fm = 6;
+    sim_cfg.ccs = 32;
+    sim_cfg.ccel = 32;
+
+    SimBoardFixture sim(sim_cfg);
+    ASSERT_TRUE(sim.start());
+
+    // Bring board into an active State:E charging session at 32 A before GreenupController connects (hot-boot)
+    sim.engine().process_command("RaspberryPiModeOK");
+    sim.engine().process_command("RFIDEOK");
+    sim.engine().process_command("RFIDUMOK");
+    sim.engine().process_command("T2COK");
+    sim.engine().plug_t2s(32);
+    sim.engine().process_command("RFIDIdLP:REMOTE");
+    sim.engine().process_command("RFIDA:1");
+    sim.engine().process_command("RFIDId:REMOTE");
+    sim.engine().process_command("CC:32");
+    sim.engine().process_command("CAUOK");
+    sim.engine().ev_request_charge();
+    ASSERT_TRUE(wait_until([&]() { return sim.snapshot().state == ChargerState::E && sim.snapshot().cc == 32; }));
+
+    auto cfg = make_fast_config(sim.port_path());
+    cfg.smart_charging_ramp_step_ms = 25;
+
+    GreenupController ctrl(cfg, {});
+    ctrl.start();
+    ASSERT_TRUE(wait_until([&]() { return ctrl.is_connected(); }));
+
+    const size_t cmds_before = sim.snapshot().rx_commands.size();
+    ASSERT_TRUE(ctrl.set_current_limit(8));
+    ASSERT_TRUE(wait_until([&]() { return sim.snapshot().cc == 8; }, 2000));
+
+    const auto cmds = sim.snapshot().rx_commands;
+    std::vector<int> cc_steps;
+    for (size_t i = cmds_before; i < cmds.size(); ++i) {
+        if (cmds[i].rfind("CC:", 0) == 0) {
+            cc_steps.push_back(std::atoi(cmds[i].c_str() + 3));
+        }
+    }
+    ASSERT_GE(cc_steps.size(), 5U);
+    EXPECT_EQ(cc_steps.back(), 8);
+    int prev = 32;
+    for (int step : cc_steps) {
+        EXPECT_LT(step, prev);
+        EXPECT_LE(static_cast<double>(prev), static_cast<double>(step) * 1.20 + 1e-6);
+        prev = step;
+    }
 
     ctrl.stop();
     sim.stop();
@@ -932,17 +1001,17 @@ TEST(GreenupHandshakeFm6Test, DualPointConcurrentDiscoveryIsolatesPortsViaFlock)
     greenup::sim::BoardConfig cfg_left{};
     cfg_left.reference = "058049";
     cfg_left.serial_number = "FLOCK_L";
-    cfg_left.side = 48; // Left on ttyUSB1 (swapped)
+    cfg_left.side = 48; // Left on ttyUSB0 (truly swapped relative to default Right=0/Left=1)
     cfg_left.initial_fm = 6;
 
     greenup::sim::BoardConfig cfg_right{};
     cfg_right.reference = "058049";
     cfg_right.serial_number = "FLOCK_R";
-    cfg_right.side = 49; // Right on ttyUSB0 (swapped)
+    cfg_right.side = 49; // Right on ttyUSB1 (truly swapped relative to default Right=0/Left=1)
     cfg_right.initial_fm = 6;
 
-    greenup::sim::BoardWorker worker_l(cfg_left, port1);
-    greenup::sim::BoardWorker worker_r(cfg_right, port0);
+    greenup::sim::BoardWorker worker_l(cfg_left, port0);
+    greenup::sim::BoardWorker worker_r(cfg_right, port1);
     ASSERT_TRUE(worker_l.start());
     ASSERT_TRUE(worker_r.start());
 
@@ -980,8 +1049,10 @@ TEST(GreenupHandshakeFm6Test, DualPointConcurrentDiscoveryIsolatesPortsViaFlock)
     ASSERT_TRUE(wait_until([&]() { return right_ok.load() && left_ok.load(); }, 5000));
     EXPECT_EQ(id_r.side, ChargerSide::Right);
     EXPECT_EQ(id_r.serial_number, "FLOCK_R");
+    EXPECT_EQ(id_r.device_path, port1);
     EXPECT_EQ(id_l.side, ChargerSide::Left);
     EXPECT_EQ(id_l.serial_number, "FLOCK_L");
+    EXPECT_EQ(id_l.device_path, port0);
 
     ctrl_r.stop();
     ctrl_l.stop();

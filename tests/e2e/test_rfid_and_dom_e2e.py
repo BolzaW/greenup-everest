@@ -115,7 +115,7 @@ class RfidAndDomesticE2ETest(unittest.TestCase):
 
             rstart_dom2 = env.ocpp.remote_start(id_tag="DOM_USER2", connector_id=2)
             self.assertEqual(rstart_dom2["payload"]["status"], "Accepted")
-            env.sim.wait_for(lambda s: s.get("dom_contactor_closed") is True, desc="DOM restarted")
+            env.sim.wait_for(lambda s: s.get("dom_contactor_closed") is True, timeout=20.0, desc="DOM restarted")
             tx_dom2 = env.ocpp.wait_for_transaction(connector_id=2, active=True, timeout=15.0)
 
             # Preempt DOM with T2S plug + RemoteStart on connector 1

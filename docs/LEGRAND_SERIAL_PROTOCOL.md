@@ -39,12 +39,12 @@ This document describes the **subset of the Legrand ATmega2560 serial protocol u
 | 7 | `CCS?` | Reads boot-time DIP-switch hardware max current limit (16–32 A). |
 | 8 | `FM?` → `FM:6` | Enforces `FM:6` **only if `FM != 6`**. **Must run before `ModbusDLMA`** because switching to `FM:6` resets `ModbusDLMA` to `0`. |
 | 9 | `BT?` → `BTNOK` | Sent **only if `disable_bluetooth` is enabled and `BT == 1`**. Because `BTNOK` triggers a factory EEPROM reset, the driver immediately re-enforces `FM:6` right after. |
-| 10 | `CCEl?` → `CCEl:32` | Unlocks any legacy EEPROM current limit **only if `CCEl < 32`**. Runs after `BTNOK`/`FM:6`. |
+| 10 | `CCEl?` → `CCEl:<CCS>` | Unlocks any legacy EEPROM current limit up to the board hardware rating (`CCS`, clamped `[8, 32]`) **only if `CCEl < CCS`**, preventing EEPROM wear ping-pong on 20 A or DIP-limited boards. Runs after `BTNOK`/`FM:6`. |
 | 11 | `ModbusEMA?` / `ModbusDLMA?` *(+ optional `ModbusB?` / `ModbusP?`)* | Queries (and, outside `auto` mode, provisions) RS485 MID/DLM meter flags and optional serial baud/parity settings. Runs **after `FM:6`** so `ModbusDLMA` is not cleared. |
 | 12 | `OCPPCTO:<ms>` | Sets the badge-to-plug authorization timeout in milliseconds (clamped from 10–300 s). |
-| 13 | `RFIDEOK` + `RFIDUMOK` + `OCPPPACNOK`/`OCPPPACOK` | **Mandatory `FM:6` invariant** (even on stations without a physical RFID reader): delegates authorization control to the supervisor, and configures optional front-panel button OCPP notifications in RAM (`OCPPPACNOK` by default). |
+| 13 | `RFIDE?` → `RFIDEOK` *(if `0`)* + `RFIDUM?` → `RFIDUMOK` *(if `0`)* + `OCPPPACNOK`/`OCPPPACOK` | **Mandatory `FM:6` invariant** (even on stations without a physical RFID reader): delegates authorization control to the supervisor, and configures optional front-panel button OCPP notifications in RAM (`OCPPPACNOK` by default). Querying first avoids resetting `RFIDA` to `2` during a hot-boot reconnect mid-charge. |
 | 14 | `T2COK` + `2PCOK` / `2PCNOK` | Enables Type 2S connector and enables/disables the auxiliary 2P+T socket according to `dom_socket_mode`. |
-| 15 | `E?`, `State?`, `PP?`, `CP?`, `DOM?` | Hot-boot state resynchronization. If `State:A`, the driver synthesizes `Preparing-T2S`, `Preparing-DOM`, or `Available` from `CP?` and `DOM?` rather than relying on `OCPPPS?`. |
+| 15 | `E?`, `State?`, `CAUNOK` *(if `State:A`)*, `PP?`, `CP?`, `DOM?` | Hot-boot state resynchronization + fail-closed cold-boot guard (`CAUNOK` in RAM only when idle in `State:A`). If `State:A`, the driver synthesizes `Preparing-T2S`, `Preparing-DOM`, or `Available` from `CP?` and `DOM?` rather than relying on `OCPPPS?`. |
 
 ---
 
@@ -73,7 +73,7 @@ This document describes the **subset of the Legrand ATmega2560 serial protocol u
 | `BT?` | `BT:<0\|1>` | Queries Bluetooth transceiver state. |
 | `BTNOK` | `BT:0` | Powers off Bluetooth and saves `BT = 0` in EEPROM. **Side effect:** triggers a factory EEPROM reset (erases operating mode, schedule, pairing data, and resets `CCEl` to `CCS`). |
 | `CCEl?` | `CCEl:<XX>` | Queries the persistent EEPROM current limit (legacy cap). |
-| `CCEl:32` | `CCEl:32` | Raises the EEPROM cap to 32 A (requires 2-digit format `XX`). **Never used for dynamic Smart Charging** to avoid EEPROM wear. |
+| `CCEl:%02d` | `CCEl:<XX>` | Raises the persistent EEPROM cap up to the board's `CCS` rating (clamped `[8, 32]`, requires 2-digit zero-padded format `XX`). **Never used for dynamic Smart Charging** to avoid EEPROM wear. |
 | `ModbusEMA?` / `ModbusEMA:<0\|1>` | `ModbusEMA:<0\|1>` | Queries or enables/disables polling of an external RS485 MID meter (fixed Modbus address `5`). Stored in EEPROM. Disabling also clears `ModbusDLMA` to `0`. |
 | `ModbusDLMA?` / `ModbusDLMA:<0\|1>` | `ModbusDLMA:<0\|1>` | Queries or enables/disables Dynamic Load Management (DLM) meter interpretation on the external RS485 meter. Stored in EEPROM. |
 | `ModbusB?` / `ModbusB:<0..8>` | `ModbusB:<0..8>` | Optional RS485 baud rate index for external MID/DLM meter (`0`=1200, `1`=2400, `2`=4800, `3`=9600, `4`=19200 default, `5`=28800, `6`=38400, `7`=57600, `8`=115200). Stored in EEPROM; only queried/written when `modbus_baud_rate != "auto"`. |

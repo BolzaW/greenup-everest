@@ -163,7 +163,7 @@ private:
     };
 
     void io_loop();
-    bool connect_and_handshake(ChargerIdentity& out_identity);
+    bool connect_and_handshake(ChargerIdentity& out_identity, size_t attempt);
     bool probe_and_handshake_port(const std::string& port, ChargerIdentity& out_identity);
     bool enter_raspberry_pi_mode(bool& recovered_from_bootloader);
     std::optional<ParsedFrame> query_during_handshake(std::string_view command, FrameType expected_type, int timeout_ms,

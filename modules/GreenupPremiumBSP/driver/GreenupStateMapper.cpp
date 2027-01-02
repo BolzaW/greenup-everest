@@ -278,6 +278,7 @@ void GreenupStateMapper::on_connected(const ChargerIdentity& identity) {
         t2s_preempt_from_dom_pending_ = false;
         dom_remote_badge_pending_ = false;
         rfid_lp_sent_ = false;
+        rfida1_echoed_ = false;
 
         if (comm_fault_raised_) {
             comm_fault_raised_ = false;
@@ -329,6 +330,7 @@ void GreenupStateMapper::on_disconnected(const std::string& reason) {
         t2s_preparing_ = false;
         dom_preparing_ = false;
         rfid_lp_sent_ = false;
+        rfida1_echoed_ = false;
 
         set_t2s_relay_locked(false, cb);
         emit_t2s_cp_locked(BspEventKind::F, cb);
@@ -368,7 +370,7 @@ void GreenupStateMapper::on_frame(const ParsedFrame& frame) {
             break;
         case FrameType::RfidAuthEcho:
             if (frame.int_value == 1) {
-                t2s_rfida1_echoed_ = true;
+                rfida1_echoed_ = true;
             }
             break;
         case FrameType::RfidAuthFeedback:
@@ -378,12 +380,12 @@ void GreenupStateMapper::on_frame(const ParsedFrame& frame) {
             // However, a residual RFIDAF:2 emitted before the current badge's RFIDA:1 echo cannot be an OCPPCTO
             // timeout; ignoring it prevents duplicate RFIDA:1 emissions that abort sessions in State:B.
             if (state_ == ChargerState::A && (frame.int_value == 2 || frame.int_value == 3)) {
-                if (frame.int_value == 2 && (rfid_lp_sent_ || t2s_badge_armed_) && !t2s_rfida1_echoed_) {
+                if (frame.int_value == 2 && (rfid_lp_sent_ || badge_sequence_in_flight_locked()) && !rfida1_echoed_) {
                     break;
                 }
                 rfid_lp_sent_ = false;
                 t2s_badge_armed_ = false;
-                t2s_rfida1_echoed_ = false;
+                rfida1_echoed_ = false;
                 t2s_remote_badge_pending_ = false;
                 dom_remote_badge_pending_ = false;
             }
@@ -504,6 +506,7 @@ void GreenupStateMapper::handle_ocpp_status_locked(OcppStatusKind status, Pendin
         t2s_preparing_ = false;
         dom_preparing_ = false;
         rfid_lp_sent_ = false;
+        rfida1_echoed_ = false;
         t2s_badge_armed_ = false;
         t2s_remote_badge_pending_ = false;
         dom_remote_badge_pending_ = false;
@@ -553,6 +556,7 @@ void GreenupStateMapper::handle_state_transition_locked(ChargerState new_state, 
             t2s_remote_badge_pending_ = true;
             rfid_lp_sent_ = false;
             t2s_badge_armed_ = false;
+            rfida1_echoed_ = false;
             if (dom_pending_disable_ && !dom_enabled_ && dom_mode_ == DomSocketMode::Evse) {
                 dom_pending_disable_ = false;
                 cb.commands.emplace_back(std::string(cmd::kDomDisable), false);
@@ -566,7 +570,7 @@ void GreenupStateMapper::handle_state_transition_locked(ChargerState new_state, 
         t2s_preparing_ = false;
         rfid_lp_sent_ = false;
         t2s_badge_armed_ = false;
-        t2s_rfida1_echoed_ = false;
+        rfida1_echoed_ = false;
         t2s_remote_badge_pending_ = false;
 
         set_t2s_relay_locked(false, cb);
@@ -831,6 +835,7 @@ void GreenupStateMapper::t2s_pwm_on(double duty_percent) {
         if (state_ == ChargerState::A && !t2s_badge_armed_) {
             if (!badge_sequence_in_flight_locked()) {
                 t2s_remote_badge_pending_ = true;
+                rfida1_echoed_ = false;
                 cb.commands.emplace_back(format_rfid_id_lp("REMOTE"), false);
                 cb.commands.emplace_back(format_rfid_auth(1), false);
                 cb.commands.emplace_back(format_rfid_id("REMOTE"), false);
@@ -1015,6 +1020,7 @@ void GreenupStateMapper::dom_pwm_on(double duty_percent) {
         if (state_ == ChargerState::A && dom_preparing_) {
             if (!badge_sequence_in_flight_locked()) {
                 dom_remote_badge_pending_ = true;
+                rfida1_echoed_ = false;
                 cb.commands.emplace_back(format_rfid_id_lp("REMOTE"), false);
                 cb.commands.emplace_back(format_rfid_auth(1), false);
                 cb.commands.emplace_back(format_rfid_id("REMOTE"), false);
@@ -1111,7 +1117,7 @@ void GreenupStateMapper::on_auth_processing(std::string_view uid) {
             return;
         }
         rfid_lp_sent_ = true;
-        t2s_rfida1_echoed_ = false;
+        rfida1_echoed_ = false;
         cb.commands.emplace_back(format_rfid_id_lp(uid), false);
         cb.commands.emplace_back(format_rfid_auth(5), false);
     }
@@ -1130,7 +1136,7 @@ void GreenupStateMapper::on_auth_accepted(std::string_view uid, bool target_is_t
                 return;
             }
             t2s_badge_armed_ = true;
-            t2s_rfida1_echoed_ = false;
+            rfida1_echoed_ = false;
             if (!rfid_lp_sent_) {
                 cb.commands.emplace_back(format_rfid_id_lp(uid), false);
             }
@@ -1181,7 +1187,7 @@ void GreenupStateMapper::on_auth_used_to_start(std::string_view uid) {
         }
         if (state_ == ChargerState::A && !badge_sequence_in_flight_locked()) {
             t2s_badge_armed_ = true;
-            t2s_rfida1_echoed_ = false;
+            rfida1_echoed_ = false;
             if (!rfid_lp_sent_) {
                 cb.commands.emplace_back(format_rfid_id_lp(uid), false);
             }

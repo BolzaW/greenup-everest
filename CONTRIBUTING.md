@@ -32,7 +32,7 @@ find modules tools tests -type f \( -name '*.cpp' -o -name '*.hpp' \) \
 # 3. Run full-stack E2E tests (when everest-core + mosquitto are available)
 cmake --install build --prefix /path/to/everest-core/build/dist
 EVEREST_CORE_DIST_DIR=/path/to/everest-core/build/dist \
-GREENUP_SIM_BIN="$PWD/build/tools/greenup-fm6-sim/greenup-fm6-sim" \
+GREENUP_FM6_SIM_BIN="$PWD/build/tools/greenup-fm6-sim/greenup-fm6-sim" \
   python3 -m unittest discover -s tests/e2e -p 'test_*.py' -v
 ```
 

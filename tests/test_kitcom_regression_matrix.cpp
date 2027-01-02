@@ -122,10 +122,13 @@ TEST(KitComZeroBugRegressionMatrix, Scenario1_NoPhysicalRfidAndRemoteStart) {
 
     ASSERT_TRUE(wait_until([&]() { return rig.connect_count.load() == 1; }));
 
-    // Verify RFIDEOK + RFIDUMOK enforced, NEVER RFIDENOK
-    const auto cmds = rig.sim.snapshot().rx_commands;
-    EXPECT_NE(std::find(cmds.begin(), cmds.end(), "RFIDEOK"), cmds.end());
-    EXPECT_NE(std::find(cmds.begin(), cmds.end(), "RFIDUMOK"), cmds.end());
+    // Verify RFIDE=1 + RFIDUM=1 invariant enforced, NEVER RFIDENOK
+    const auto snap = rig.sim.snapshot();
+    EXPECT_TRUE(snap.rfid_enabled);
+    EXPECT_TRUE(snap.rfid_usage_mode);
+    const auto cmds = snap.rx_commands;
+    EXPECT_NE(std::find(cmds.begin(), cmds.end(), "RFIDE?"), cmds.end());
+    EXPECT_NE(std::find(cmds.begin(), cmds.end(), "RFIDUM?"), cmds.end());
     EXPECT_EQ(std::find(cmds.begin(), cmds.end(), "RFIDENOK"), cmds.end());
 
     // Plug EV -> stays unlocked in State:A, emits Preparing-T2S -> BspEvent::B

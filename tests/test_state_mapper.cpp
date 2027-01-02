@@ -901,6 +901,13 @@ TEST(GreenupStateMapperTest, DomTeardownDoesNotAbortPreemptingOrActiveT2sSession
     EXPECT_EQ(rec.commands[1].first, "RFIDA:1");
     EXPECT_EQ(rec.commands[2].first, "RFIDId:REMOTE");
 
+    // A residual RFIDAF:2 arriving before RFIDA:1 echo must NOT clear t2s_remote_badge_pending_
+    // or allow a duplicate RFIDA:1 sequence from a concurrent auth callback.
+    rec.clear_records();
+    mapper.on_frame(parse_frame("RFIDAF:2"));
+    mapper.on_auth_used_to_start("T2S_USER");
+    EXPECT_TRUE(rec.commands.empty());
+
     // Late DOM teardown calls arriving before or after State:B MUST NOT emit global CAUNOK / RFIDA:3
     rec.clear_records();
     mapper.dom_cp_state_x1();

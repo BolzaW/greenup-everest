@@ -184,15 +184,22 @@ bool GreenupController::send_reset() {
 }
 
 void GreenupController::io_loop() {
+    size_t connect_attempt = 0;
     while (!stop_requested_.load()) {
         ChargerIdentity new_identity{};
-        if (!connect_and_handshake(new_identity)) {
+        if (!connect_and_handshake(new_identity, connect_attempt++)) {
             if (stop_requested_.load()) {
                 break;
             }
-            sleep_interruptible(config_.reconnect_delay_ms);
+            int retry_ms = config_.reconnect_delay_ms;
+            if (config_.target_side == TargetSideFilter::Left) {
+                // Break lockstep probe symmetry with the Right controller on dual-point stations
+                retry_ms += std::max(50, config_.reconnect_delay_ms / 4);
+            }
+            sleep_interruptible(retry_ms);
             continue;
         }
+        connect_attempt = 0;
 
         {
             std::lock_guard<std::mutex> lock(identity_mutex_);
@@ -228,7 +235,7 @@ void GreenupController::io_loop() {
     }
 }
 
-bool GreenupController::connect_and_handshake(ChargerIdentity& out_identity) {
+bool GreenupController::connect_and_handshake(ChargerIdentity& out_identity, size_t attempt) {
     std::vector<std::string> candidates = config_.candidate_ports_override;
     if (candidates.empty()) {
         candidates = GreenupSerialTransport::discover_serial_candidates(config_.serial_port);
@@ -237,6 +244,16 @@ bool GreenupController::connect_and_handshake(ChargerIdentity& out_identity) {
     if (candidates.empty()) {
         log(LogLevel::Warning, "No serial port candidates found for '" + config_.serial_port + "'");
         return false;
+    }
+
+    if (candidates.size() > 1) {
+        if (config_.target_side == TargetSideFilter::Left) {
+            std::reverse(candidates.begin(), candidates.end());
+        }
+        const size_t shift = attempt % candidates.size();
+        if (shift > 0) {
+            std::rotate(candidates.begin(), candidates.begin() + static_cast<std::ptrdiff_t>(shift), candidates.end());
+        }
     }
 
     for (const auto& port : candidates) {
@@ -582,14 +599,31 @@ bool GreenupController::probe_and_handshake_port(const std::string& port, Charge
         return false;
     }
 
-    // Step 13: ABSOLUTE FM:6 INVARIANT — ALWAYS enforce RFIDEOK + RFIDUMOK (NEVER RFIDENOK!)
-    if (auto re = query_during_handshake(cmd::kRfidEnableOk, FrameType::RfidEnabled, tmo, disc)) {
-        out_identity.rfid_enabled = re->bool_value;
+    // Step 13: ABSOLUTE FM:6 INVARIANT — ALWAYS enforce RFIDE=1 + RFIDUM=1 (NEVER RFIDENOK!).
+    // Query RFIDE? / RFIDUM? first and only issue RFIDEOK / RFIDUMOK when not already enabled:
+    // RFIDEOK unconditionally resets RFIDA=2 on the ATmega, which would abort an active charging session
+    // on hot-boot reconnect.
+    if (auto re_q = query_during_handshake(cmd::kRfidEnableQuery, FrameType::RfidEnabled, tmo, disc)) {
+        out_identity.rfid_enabled = re_q->bool_value;
+        if (!re_q->bool_value) {
+            if (auto re = query_during_handshake(cmd::kRfidEnableOk, FrameType::RfidEnabled, tmo, disc)) {
+                out_identity.rfid_enabled = re->bool_value;
+            } else if (disc) {
+                return false;
+            }
+        }
     } else if (disc) {
         return false;
     }
-    if (auto rum = query_during_handshake(cmd::kRfidUsageModeOk, FrameType::RfidUsageMode, tmo, disc)) {
-        out_identity.rfid_usage_mode = rum->bool_value;
+    if (auto rum_q = query_during_handshake(cmd::kRfidUsageModeQuery, FrameType::RfidUsageMode, tmo, disc)) {
+        out_identity.rfid_usage_mode = rum_q->bool_value;
+        if (!rum_q->bool_value) {
+            if (auto rum = query_during_handshake(cmd::kRfidUsageModeOk, FrameType::RfidUsageMode, tmo, disc)) {
+                out_identity.rfid_usage_mode = rum->bool_value;
+            } else if (disc) {
+                return false;
+            }
+        }
     } else if (disc) {
         return false;
     }
@@ -676,18 +710,23 @@ void GreenupController::run_connected_loop() {
     // (e.g. RFIDA:0 rejection LED animation before emitting RFIDAF:2) and overflow its 64-byte Serial1 RX ring.
     constexpr int kAsyncEchoTimeoutMs = 5000;
     constexpr int kCpPollIntervalMs = 500;
+    constexpr int kHealthySessionClearMs = 15000;
     auto last_cp_poll = std::chrono::steady_clock::now() - std::chrono::milliseconds(kCpPollIntervalMs);
     const auto id_snapshot = identity();
     ChargerState current_state = id_snapshot.initial_state;
     int current_error_code = id_snapshot.initial_error_code;
     std::optional<int> last_applied_cc_a;
+    if (current_state == ChargerState::C || current_state == ChargerState::D || current_state == ChargerState::E ||
+        current_state == ChargerState::I) {
+        // On hot-boot into an active T2S session, seed the upper bound so the very first
+        // Smart Charging step-down still ramps safely instead of jumping straight to a low floor.
+        last_applied_cc_a = id_snapshot.hardware_max_current_A;
+    }
     std::optional<int> ramp_target_cc_a;
     std::chrono::steady_clock::time_point next_ramp_step_at{};
     std::optional<std::chrono::steady_clock::time_point> state_r_entered_at;
+    std::optional<std::chrono::steady_clock::time_point> healthy_charging_since;
     bool state_r_reset_handled = false;
-    if (current_state == ChargerState::A && current_error_code == 0) {
-        consecutive_state_r_auto_resets_ = 0;
-    }
     int missed_pongs = 0;
 
     std::optional<QueuedCommand> active_sync;
@@ -714,10 +753,8 @@ void GreenupController::run_connected_loop() {
             awaiting_echo_alt = FrameType::RfidAuthFeedback;
         } else if (command == cmd::kChargeAuthOk || command == cmd::kChargeAuthNok) {
             awaiting_echo_primary = FrameType::ChargeAuth;
-        } else if (command.rfind("CC:", 0) == 0 && current_state != ChargerState::C &&
-                   current_state != ChargerState::D && current_state != ChargerState::E &&
-                   current_state != ChargerState::I) {
-            // Outside C/D/E/I the ATmega echoes CC:<xx>; inside C/D/E/I it updates PWM silently.
+        } else if (command.rfind("CC:", 0) == 0) {
+            // Both outside and inside C/D/E/I (via immediate PWM recompute), the ATmega emits CC:<xx>.
             awaiting_echo_primary = FrameType::CurrentSetpoint;
         }
         if (awaiting_echo_primary.has_value()) {
@@ -789,7 +826,8 @@ void GreenupController::run_connected_loop() {
             const bool charging_t2s = (current_state == ChargerState::D || current_state == ChargerState::E);
             if (!charging_t2s || !last_applied_cc_a.has_value() || *last_applied_cc_a <= *ramp_target_cc_a) {
                 ramp_target_cc_a.reset();
-            } else if (!active_sync.has_value() && std::chrono::steady_clock::now() >= next_ramp_step_at) {
+            } else if (!active_sync.has_value() && !awaiting_echo_primary.has_value() &&
+                       std::chrono::steady_clock::now() >= next_ramp_step_at) {
                 const int step_a = compute_safe_ramp_down_step(*last_applied_cc_a, *ramp_target_cc_a);
                 char buf[16];
                 std::snprintf(buf, sizeof(buf), "CC:%02d", step_a);
@@ -797,6 +835,7 @@ void GreenupController::run_connected_loop() {
                 if (!transport_.write_line(buf)) {
                     return;
                 }
+                set_async_echo_expectation(buf);
                 last_applied_cc_a = step_a;
                 if (step_a <= *ramp_target_cc_a) {
                     ramp_target_cc_a.reset();
@@ -852,13 +891,31 @@ void GreenupController::run_connected_loop() {
         // detected under FM:6 (RFIDE=1) where the ATmega does not refresh EVPlugged.
         const bool in_dom_state =
             (current_state == ChargerState::F || current_state == ChargerState::G || current_state == ChargerState::H);
-        if (in_dom_state && !active_sync.has_value() &&
+        if (in_dom_state && !active_sync.has_value() && !awaiting_echo_primary.has_value() &&
             std::chrono::duration_cast<std::chrono::milliseconds>(now - last_cp_poll).count() >= kCpPollIntervalMs) {
             log(LogLevel::Verbose, "TX -> CP?");
             if (!transport_.write_line(cmd::kCpQuery)) {
                 return;
             }
             last_cp_poll = now;
+        }
+
+        // Only clear the consecutive State:R auto-reset budget once an energized charging session
+        // has been sustained cleanly past the overcurrent detection window (not merely upon rebooting
+        // back to idle State:A + E:0000).
+        const bool in_healthy_charging =
+            (current_error_code == 0) && (current_state == ChargerState::D || current_state == ChargerState::E ||
+                                          current_state == ChargerState::G || current_state == ChargerState::H);
+        if (in_healthy_charging) {
+            if (!healthy_charging_since.has_value()) {
+                healthy_charging_since = now;
+            } else if (consecutive_state_r_auto_resets_ > 0 &&
+                       std::chrono::duration_cast<std::chrono::milliseconds>(now - *healthy_charging_since).count() >=
+                           kHealthySessionClearMs) {
+                consecutive_state_r_auto_resets_ = 0;
+            }
+        } else {
+            healthy_charging_since.reset();
         }
 
         // 3c. Controlled auto-recovery for latched recoverable State:R faults in FM:6
@@ -941,15 +998,9 @@ void GreenupController::run_connected_loop() {
             }
             if (current_state == ChargerState::A) {
                 last_applied_cc_a.reset();
-                if (current_error_code == 0) {
-                    consecutive_state_r_auto_resets_ = 0;
-                }
             }
         } else if (frame.type == FrameType::ErrorCode) {
             current_error_code = frame.int_value;
-            if (current_error_code == 0 && current_state == ChargerState::A) {
-                consecutive_state_r_auto_resets_ = 0;
-            }
         } else if (frame.type == FrameType::CurrentSetpoint && !last_applied_cc_a.has_value()) {
             last_applied_cc_a = frame.int_value;
         }
